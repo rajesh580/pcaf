@@ -9,7 +9,7 @@ dns.lookup = function (hostname, options, callback) {
     callback = options;
     options = {};
   }
-  if (hostname === 'localhost' || netIsIp(hostname)) {
+  if (!hostname || typeof hostname !== 'string' || hostname === 'localhost' || netIsIp(hostname)) {
     return originalDnsLookup(hostname, options, callback);
   }
   dns.resolve4(hostname, (err, addresses) => {
@@ -107,6 +107,11 @@ app.get('*', (req, res, next) => {
   const fs = require('fs');
   if (fs.existsSync(indexHtml)) {
     return res.sendFile(indexHtml);
+  }
+  const clientDevUrl = (process.env.CLIENT_URL || 'http://localhost:3000').replace(/\/+$/, '');
+  const reqHostUrl = `${req.protocol}://${req.get('host')}`;
+  if (req.path !== '/' && clientDevUrl && clientDevUrl !== reqHostUrl) {
+    return res.redirect(`${clientDevUrl}${req.originalUrl}`);
   }
   return res.json({
     message: 'Portal for Academia & Industry Collaboration Backend Running.',

@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useSearchParams, Link } from 'react-router-dom';
+import { useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { authService } from '../../services/authService';
 
 export default function VerifyEmail() {
   const [searchParams] = useSearchParams();
   const token = searchParams.get('token');
+  const navigate = useNavigate();
   const [status, setStatus] = useState('verifying'); // 'verifying' | 'success' | 'error'
   const [message, setMessage] = useState('');
   const verifiedTokenRef = useRef(null);
@@ -25,7 +26,10 @@ export default function VerifyEmail() {
       try {
         const res = await authService.verifyEmail(token);
         setStatus('success');
-        setMessage(res.message || 'Email verified successfully! You can now log in.');
+        setMessage(res.message || 'Email verified successfully! Redirecting to login...');
+        setTimeout(() => {
+          navigate('/login');
+        }, 2500);
       } catch (err) {
         setStatus('error');
         setMessage(err.response?.data?.error || 'Verification token is invalid or has expired.');
