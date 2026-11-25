@@ -14,8 +14,9 @@ const transporter = nodemailer.createTransport({
 /**
  * Send an email verification link with a token
  */
-async function sendVerificationEmail(recipientEmail, verificationToken) {
-  const verifyUrl = `${process.env.CLIENT_URL || 'http://localhost:3000'}/verify-email?token=${verificationToken}`;
+async function sendVerificationEmail(recipientEmail, verificationToken, clientBaseUrl) {
+  const baseUrl = (clientBaseUrl || process.env.CLIENT_URL || 'http://localhost:3000').replace(/\/+$/, '');
+  const verifyUrl = `${baseUrl}/verify-email?token=${verificationToken}`;
 
   const mailOptions = {
     from: process.env.FROM_EMAIL || `"PFAC Portal" <${process.env.SMTP_USER}>`,
@@ -44,8 +45,9 @@ async function sendVerificationEmail(recipientEmail, verificationToken) {
 /**
  * Send password reset email
  */
-async function sendPasswordResetEmail(recipientEmail, resetToken) {
-  const resetUrl = `${process.env.CLIENT_URL || 'http://localhost:3000'}/reset-password?token=${resetToken}`;
+async function sendPasswordResetEmail(recipientEmail, resetToken, clientBaseUrl) {
+  const baseUrl = (clientBaseUrl || process.env.CLIENT_URL || 'http://localhost:3000').replace(/\/+$/, '');
+  const resetUrl = `${baseUrl}/reset-password?token=${resetToken}`;
 
   const mailOptions = {
     from: process.env.FROM_EMAIL || `"PFAC Portal" <${process.env.SMTP_USER}>`,

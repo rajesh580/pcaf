@@ -6,7 +6,7 @@ PFAC is a full-stack web platform that connects academic institutions, students,
 
 ## 🚀 Quick Start (Installation & Run Commands)
 
-Extract the project, open a terminal inside the root `pfac/` folder, and run:hii
+Extract the project, open a terminal inside the root `pfac/` folder, and run:
 
 ### Development Mode (Recommended)
 ```bash

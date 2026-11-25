@@ -12,6 +12,34 @@ const router = express.Router();
 let loginHistory = [];
 let passwordResetTokens = new Map();
 
+function getClientBaseUrl(req) {
+  const origin = req.headers.origin;
+  if (origin && /^https?:\/\//i.test(origin)) {
+    return origin.replace(/\/+$/, '');
+  }
+  const referer = req.headers.referer;
+  if (referer && /^https?:\/\//i.test(referer)) {
+    try {
+      return new URL(referer).origin;
+    } catch {
+      // ignore invalid referer
+    }
+  }
+  return (process.env.CLIENT_URL || 'http://localhost:3000').replace(/\/+$/, '');
+}
+
+function toSafeInt(val, fallback) {
+  if (val === undefined || val === null || val === '') return fallback;
+  const num = Number.parseInt(val, 10);
+  return Number.isFinite(num) ? num : fallback;
+}
+
+function toSafeFloat(val, fallback) {
+  if (val === undefined || val === null || val === '') return fallback;
+  const num = Number.parseFloat(val);
+  return Number.isFinite(num) ? num : fallback;
+}
+
 /**
  * 1. User Registration (Persists to Neon PostgreSQL via Prisma)
  */
@@ -49,7 +77,13 @@ router.post('/register', async (req, res) => {
     const passwordHash = await bcrypt.hash(password, 10);
 
     // Pick or create default department for college
-    let deptId = departmentId;
+    let deptId = departmentId && String(departmentId).trim() ? String(departmentId).trim() : null;
+    if (deptId) {
+      const validDept = college.departments?.find((d) => d.id === deptId);
+      if (!validDept) {
+        deptId = null;
+      }
+    }
     if (!deptId) {
       if (college.departments && college.departments.length > 0) {
         deptId = college.departments[0].id;
@@ -65,22 +99,34 @@ router.post('/register', async (req, res) => {
       }
     }
 
-    const generatedUsn = usn || `USN${Date.now().toString().slice(-6)}`;
+    const trimmedUsn = usn && String(usn).trim() ? String(usn).trim() : '';
+    if (trimmedUsn) {
+      const existingStudent = await prisma.student.findUnique({
+        where: { usn: trimmedUsn }
+      });
+      if (existingStudent) {
+        return res.status(409).json({ error: 'A student with this Roll No. / USN is already registered.' });
+      }
+    }
+
+    const generatedUsn = trimmedUsn || `USN${Date.now().toString().slice(-6)}`;
     const currentYear = new Date().getFullYear();
-    const reqSemester = req.body.semester !== undefined ? Number(req.body.semester) : 1;
-    const reqCgpa = req.body.cgpa !== undefined ? parseFloat(req.body.cgpa) : 0.0;
-    const reqAdmissionYear = req.body.admissionYear ? Number(req.body.admissionYear) : currentYear;
-    const reqGraduationYear = req.body.graduationYear ? Number(req.body.graduationYear) : (currentYear + 4);
+    const reqSemester = toSafeInt(req.body.semester, 1);
+    const reqCgpa = toSafeFloat(req.body.cgpa, 0.0);
+    const reqAdmissionYear = toSafeInt(req.body.admissionYear, currentYear);
+    const reqGraduationYear = toSafeInt(req.body.graduationYear, currentYear + 4);
 
     // Save student user and connected student profile in Neon PostgreSQL
     const newUser = await prisma.user.create({
       data: {
-        email: email.toLowerCase(),
+        email: email.toLowerCase().trim(),
         name: name || '',
         passwordHash,
         role: 'STUDENT', // Only students can self-register
         isActive: true,
         isVerified: false,
+        collegeId: college.id,
+        departmentId: deptId,
         studentProfile: {
           create: {
             name: name || 'Student Candidate',
@@ -108,17 +154,22 @@ router.post('/register', async (req, res) => {
       { expiresIn: '24h' }
     );
 
+    const clientBaseUrl = getClientBaseUrl(req);
+    const verifyUrl = `${clientBaseUrl}/verify-email?token=${verificationToken}`;
+
     // Attempt email dispatch via Gmail SMTP
     let emailSent = false;
     try {
-      await sendVerificationEmail(newUser.email, verificationToken);
+      await sendVerificationEmail(newUser.email, verificationToken, clientBaseUrl);
       emailSent = true;
     } catch (mailErr) {
       console.warn('Email dispatch notice:', mailErr.message);
     }
 
     return res.status(201).json({
-      message: 'Registration successful! A verification email has been sent to your registered email address. Please click the link in your email to verify your account before logging in.',
+      message: emailSent
+        ? 'Registration successful! A verification email has been sent to your registered email address. Please click the link in your email to verify your account before logging in.'
+        : 'Registration successful! Could not dispatch the verification email automatically — please use the direct verification link below.',
       user: {
         id: newUser.id,
         email: newUser.email,
@@ -127,10 +178,14 @@ router.post('/register', async (req, res) => {
         isActive: newUser.isActive,
         isVerified: newUser.isVerified,
       },
+      verifyUrl,
       emailSent
     });
   } catch (error) {
     console.error('Registration DB Error:', error);
+    if (error.code === 'P2002') {
+      return res.status(409).json({ error: 'An account with this email or USN already exists.' });
+    }
     return res.status(500).json({ error: 'Failed to create user in database: ' + error.message });
   }
 });
@@ -370,15 +425,16 @@ router.post('/forgot-password', async (req, res) => {
 
     passwordResetTokens.set(resetToken, { email: user.email, expiresAt: Date.now() + 3600000 });
 
+    const clientBaseUrl = getClientBaseUrl(req);
     let emailSent = false;
     try {
-      await sendPasswordResetEmail(user.email, resetToken);
+      await sendPasswordResetEmail(user.email, resetToken, clientBaseUrl);
       emailSent = true;
     } catch (err) {
       console.warn('Password reset mail error:', err.message);
     }
 
-    const resetUrl = `${process.env.CLIENT_URL || 'http://localhost:3000'}/reset-password?token=${resetToken}`;
+    const resetUrl = `${clientBaseUrl}/reset-password?token=${resetToken}`;
 
     return res.json({
       message: 'If this email exists in our records, a reset link has been dispatched.',

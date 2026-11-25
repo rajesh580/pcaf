@@ -19,6 +19,7 @@ export default function Register() {
 
   const [selectedCollegeDepts, setSelectedCollegeDepts] = useState([]);
   const [msg, setMsg] = useState('');
+  const [verifyUrl, setVerifyUrl] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -54,6 +55,7 @@ export default function Register() {
     e.preventDefault();
     setError('');
     setMsg('');
+    setVerifyUrl('');
     setLoading(true);
 
     try {
@@ -62,6 +64,9 @@ export default function Register() {
         role: 'STUDENT'
       });
       setMsg(res.message || 'Student account created successfully!');
+      if (!res.emailSent && res.verifyUrl) {
+        setVerifyUrl(res.verifyUrl);
+      }
     } catch (err) {
       setError(err.response?.data?.error || 'Registration failed.');
     } finally {
@@ -125,9 +130,17 @@ export default function Register() {
           </div>
 
           {msg && (
-            <div className="bg-emerald-50 text-emerald-800 text-xs font-semibold p-3.5 rounded-xl border border-emerald-200">
+            <div className="bg-emerald-50 text-emerald-800 text-xs font-semibold p-3.5 rounded-xl border border-emerald-200 space-y-2">
               <p className="font-bold">✉️ Verification Sent</p>
               <p className="text-xs mt-0.5">{msg}</p>
+              {verifyUrl && (
+                <a
+                  href={verifyUrl}
+                  className="inline-flex items-center gap-1.5 bg-emerald-600 text-white px-3.5 py-2 rounded-lg text-xs font-semibold hover:bg-emerald-700 transition"
+                >
+                  Verify Email Now <ArrowRight className="w-3.5 h-3.5" />
+                </a>
+              )}
             </div>
           )}
 

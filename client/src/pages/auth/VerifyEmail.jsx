@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { authService } from '../../services/authService';
 
@@ -7,6 +7,7 @@ export default function VerifyEmail() {
   const token = searchParams.get('token');
   const [status, setStatus] = useState('verifying'); // 'verifying' | 'success' | 'error'
   const [message, setMessage] = useState('');
+  const verifiedTokenRef = useRef(null);
 
   useEffect(() => {
     if (!token) {
@@ -14,6 +15,11 @@ export default function VerifyEmail() {
       setMessage('No verification token provided in the URL.');
       return;
     }
+
+    if (verifiedTokenRef.current === token) {
+      return;
+    }
+    verifiedTokenRef.current = token;
 
     const verify = async () => {
       try {
