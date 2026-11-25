@@ -467,6 +467,23 @@ router.get('/students/:studentUserId/resume', authenticate, checkPermission('STU
     if (!globalAdmin && !collegeAdmin && !departmentAdmin) return res.status(403).json({ error: 'You cannot view this student resume.' });
     if (!student.resumeUrl) return res.status(404).json({ error: 'No resume is linked to this student profile.' });
 
+    // Handle Neon Object Storage
+    if (student.resumeUrl.startsWith('neon://')) {
+      try {
+        const { getFromNeonStorage } = require('../services/uploadService');
+        const key = student.resumeUrl.replace('neon://', '');
+        const object = await getFromNeonStorage(key);
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('Content-Disposition', 'inline; filename="student-resume.pdf"');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Cache-Control', 'private, no-store');
+        return object.Body.pipe(res);
+      } catch (neonErr) {
+        console.error('Neon admin resume preview error:', neonErr);
+        return res.status(502).json({ error: 'Could not retrieve resume from Neon Object Storage.' });
+      }
+    }
+
     // Handle local file stored on disk
     if (student.resumeUrl.startsWith('/uploads/')) {
       const localFilePath = path.join(__dirname, '../..', student.resumeUrl);

@@ -31,6 +31,23 @@ router.get('/candidate-resume/:applicationId', authenticate, checkPermission('ST
     const resumeUrl = selectedResume?.type === 'UPLOADED' ? selectedResume.url : application?.student?.resumeUrl;
     if (!resumeUrl) return res.status(404).json({ error: 'No resume is available for this applicant.' });
 
+    // Handle Neon Object Storage
+    if (resumeUrl.startsWith('neon://')) {
+      try {
+        const { getFromNeonStorage } = require('../services/uploadService');
+        const key = resumeUrl.replace('neon://', '');
+        const object = await getFromNeonStorage(key);
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('Content-Disposition', 'inline; filename="candidate-resume.pdf"');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Cache-Control', 'private, no-store');
+        return object.Body.pipe(res);
+      } catch (neonErr) {
+        console.error('Neon company resume preview error:', neonErr);
+        return res.status(502).json({ error: 'Could not retrieve resume from Neon Object Storage.' });
+      }
+    }
+
     // Handle local file stored on server disk
     if (resumeUrl.startsWith('/uploads/')) {
       const localFilePath = path.join(__dirname, '../..', resumeUrl);

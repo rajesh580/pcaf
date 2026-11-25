@@ -70,7 +70,7 @@ export default function Settings() {
       const updatedUser = authService.updateCurrentUser({ photoUrl: data.photoUrl });
       setUser(updatedUser || { ...user, photoUrl: data.photoUrl });
       setFile(null);
-      setMessage('Profile picture saved. It is now stored in Cloudinary and linked to your account.');
+      setMessage('Profile picture saved successfully and linked to your account.');
     } catch (uploadError) {
       setError(uploadError.response?.data?.error || 'The profile picture could not be uploaded. Please try again.');
     } finally {

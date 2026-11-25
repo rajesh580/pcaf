@@ -3,7 +3,16 @@ const path = require('path');
 const fs = require('fs');
 const https = require('https');
 const { authenticate, authorize } = require('../middleware/auth');
-const { uploadResume, uploadProfilePhoto, uploadToCloudinary, cloudinary } = require('../services/uploadService');
+const {
+  uploadResume,
+  uploadProfilePhoto,
+  uploadToCloudinary,
+  cloudinary,
+  isNeonStorageConfigured,
+  uploadToNeonStorage,
+  getFromNeonStorage,
+  deleteFromNeonStorage,
+} = require('../services/uploadService');
 const { resumesDir, cacheCloudinaryResume, removeCachedResume } = require('../services/resumeAssetService');
 const prisma = require('../prisma');
 
@@ -63,6 +72,24 @@ router.get('/resume/preview', authenticate, async (req, res) => {
       return res.status(404).json({ error: 'No resume linked to this account.' });
     }
 
+    // Handle Neon Object Storage
+    if (student.resumeUrl.startsWith('neon://')) {
+      try {
+        const key = student.resumeUrl.replace('neon://', '');
+        const object = await getFromNeonStorage(key);
+        const ext = path.extname(key).toLowerCase();
+        const contentType = ext === '.pdf' ? 'application/pdf' : 'application/octet-stream';
+        res.setHeader('Content-Type', contentType);
+        res.setHeader('Content-Disposition', 'inline; filename="resume.pdf"');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Cache-Control', 'private, no-store');
+        return object.Body.pipe(res);
+      } catch (neonErr) {
+        console.error('Neon Object Storage preview error:', neonErr);
+        return res.status(502).json({ error: 'Could not retrieve resume from Neon Object Storage.' });
+      }
+    }
+
     // Handle local file
     if (student.resumeUrl.startsWith('/uploads/')) {
       let localFilePath = path.join(__dirname, '../..', student.resumeUrl);
@@ -114,6 +141,23 @@ router.get('/resume/download', authenticate, async (req, res) => {
     });
     if (!student?.resumeUrl) {
       return res.status(404).json({ error: 'No resume linked to this account.' });
+    }
+
+    // Handle Neon Object Storage
+    if (student.resumeUrl.startsWith('neon://')) {
+      try {
+        const key = student.resumeUrl.replace('neon://', '');
+        const object = await getFromNeonStorage(key);
+        const ext = path.extname(key).toLowerCase();
+        const contentType = ext === '.pdf' ? 'application/pdf' : 'application/octet-stream';
+        res.setHeader('Content-Type', contentType);
+        res.setHeader('Content-Disposition', `attachment; filename="resume${ext || '.pdf'}"`);
+        res.setHeader('Cache-Control', 'private, no-store');
+        return object.Body.pipe(res);
+      } catch (neonErr) {
+        console.error('Neon Object Storage download error:', neonErr);
+        return res.status(502).json({ error: 'Could not download resume from Neon Object Storage.' });
+      }
     }
 
     // Local file handling
@@ -197,12 +241,28 @@ router.post(
 
       let finalResumeUrl = relativeLocalUrl;
 
-      // 2. If Cloudinary IS configured, also upload to Cloudinary and store Cloudinary URL
+      // 2. Primary: Upload to Neon Object Storage if configured
+      if (isNeonStorageConfigured) {
+        try {
+          const contentType = safeExtension === '.pdf'
+            ? 'application/pdf'
+            : safeExtension === '.docx'
+            ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+            : (req.file.mimetype || 'application/octet-stream');
+
+          await uploadToNeonStorage(req.file.buffer, `resumes/${filename}`, contentType);
+          finalResumeUrl = `neon://resumes/${filename}`;
+        } catch (neonErr) {
+          console.warn('Neon storage upload warning (falling back to Cloudinary/local):', neonErr.message);
+        }
+      }
+
+      // 3. Fallback: If Cloudinary IS configured and Neon wasn't used, upload to Cloudinary
       const isCloudinaryConfigured = Boolean(
         process.env.CLOUDINARY_URL || (process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET)
       );
 
-      if (isCloudinaryConfigured) {
+      if (!finalResumeUrl.startsWith('neon://') && isCloudinaryConfigured) {
         try {
           const result = await uploadToCloudinary(req.file.buffer, {
             folder: 'pfac/resumes',
@@ -222,7 +282,9 @@ router.post(
 
       // Clean up previous file if needed
       const oldResumeUrl = previousStudent.resumeUrl;
-      if (oldResumeUrl?.startsWith('/uploads/resumes/')) {
+      if (oldResumeUrl?.startsWith('neon://')) {
+        deleteFromNeonStorage(oldResumeUrl.replace('neon://', ''));
+      } else if (oldResumeUrl?.startsWith('/uploads/resumes/')) {
         const oldFilePath = path.resolve(resumesDir, path.basename(oldResumeUrl));
         if (fs.existsSync(oldFilePath) && oldFilePath !== localFilePath) {
           try { fs.unlinkSync(oldFilePath); }
@@ -244,8 +306,50 @@ router.post(
 );
 
 /**
+ * GET /api/upload/avatar/:userId
+ * Public endpoint to stream profile pictures from Neon Object Storage or redirect to external provider
+ */
+router.get('/avatar/:userId', async (req, res) => {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.params.userId },
+      select: { photoUrl: true },
+    });
+    if (!user || !user.photoUrl) {
+      return res.status(404).json({ error: 'No profile photo found.' });
+    }
+
+    // If external Cloudinary URL, redirect
+    if (user.photoUrl.startsWith('http://') || user.photoUrl.startsWith('https://')) {
+      return res.redirect(user.photoUrl);
+    }
+
+    // Retrieve from Neon Object Storage
+    if (isNeonStorageConfigured) {
+      for (const ext of ['.png', '.jpg', '.jpeg', '.webp']) {
+        try {
+          const key = `avatars/avatar_${req.params.userId}${ext}`;
+          const object = await getFromNeonStorage(key);
+          const mime = ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
+          res.setHeader('Content-Type', mime);
+          res.setHeader('Cache-Control', 'public, max-age=86400');
+          return object.Body.pipe(res);
+        } catch {
+          // Continue to next extension
+        }
+      }
+    }
+
+    return res.status(404).json({ error: 'Avatar image not found in storage.' });
+  } catch (error) {
+    console.error('Avatar fetch error:', error);
+    return res.status(500).json({ error: 'Failed to retrieve avatar.' });
+  }
+});
+
+/**
  * POST /api/upload/avatar
- * Upload profile photo to Cloudinary
+ * Upload profile photo to Neon Object Storage (with Cloudinary fallback)
  */
 router.post(
   '/avatar',
@@ -261,6 +365,27 @@ router.post(
         return res.status(400).json({ error: 'Profile pictures must be an image file.' });
       }
 
+      // 1. Primary: Neon Object Storage
+      if (isNeonStorageConfigured) {
+        try {
+          const ext = req.file.originalname?.match(/\.(jpe?g|png|webp|gif)$/i)?.[0]?.toLowerCase() || '.png';
+          const key = `avatars/avatar_${req.user.id}${ext}`;
+          await uploadToNeonStorage(req.file.buffer, key, req.file.mimetype || 'image/png');
+          const photoUrl = `/api/upload/avatar/${req.user.id}?t=${Date.now()}`;
+          await prisma.user.update({
+            where: { id: req.user.id },
+            data: { photoUrl },
+          });
+          return res.json({
+            message: 'Profile photo uploaded successfully to Neon Object Storage!',
+            photoUrl,
+          });
+        } catch (neonErr) {
+          console.warn('Neon storage avatar upload error (falling back to Cloudinary):', neonErr.message);
+        }
+      }
+
+      // 2. Fallback: Cloudinary
       const result = await uploadToCloudinary(req.file.buffer, {
         folder: 'pfac/profile_photos',
         resource_type: 'image',

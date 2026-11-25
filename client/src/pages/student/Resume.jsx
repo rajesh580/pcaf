@@ -145,7 +145,7 @@ export default function StudentResume() {
                 <div className="flex items-center space-x-2">
                   <span className="text-red-500 text-lg">📄</span>
                   <span className="text-xs font-semibold text-slate-700">
-                    {resumeUrl.startsWith('/uploads/') ? 'Uploaded_Resume.pdf' : 'Cloudinary_Resume.pdf'}
+                    {resumeUrl.startsWith('neon://') ? 'Neon_Storage_Resume.pdf' : resumeUrl.startsWith('/uploads/') ? 'Uploaded_Resume.pdf' : 'Cloudinary_Resume.pdf'}
                   </span>
                 </div>
                 <div className="flex items-center space-x-2">

@@ -1,4 +1,31 @@
 require('dotenv').config();
+const dns = require('dns');
+
+// Ensure Node HTTP/S3/SMTP clients can resolve external hosts even if local router DNS fails
+dns.setServers(['8.8.8.8', '1.1.1.1']);
+const originalDnsLookup = dns.lookup;
+dns.lookup = function (hostname, options, callback) {
+  if (typeof options === 'function') {
+    callback = options;
+    options = {};
+  }
+  if (hostname === 'localhost' || netIsIp(hostname)) {
+    return originalDnsLookup(hostname, options, callback);
+  }
+  dns.resolve4(hostname, (err, addresses) => {
+    if (!err && addresses && addresses.length > 0) {
+      if (options && options.all) {
+        return callback(null, addresses.map((address) => ({ address, family: 4 })));
+      }
+      return callback(null, addresses[0], 4);
+    }
+    return originalDnsLookup(hostname, options, callback);
+  });
+};
+function netIsIp(host) {
+  return require('net').isIP(host) !== 0;
+}
+
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
