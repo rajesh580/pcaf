@@ -18,6 +18,7 @@ export default function StudentProfile() {
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState('');
+  const [error, setError] = useState('');
   const [activeTab, setActiveTab] = useState('academic');
 
   const [academic, setAcademic] = useState({
@@ -25,6 +26,7 @@ export default function StudentProfile() {
     branch: '',
     semester: '',
     cgpa: '',
+    graduationYear: '',
     tenthPercentage: '',
     twelfthOrDiplomaPercentage: '',
     backlogs: ''
@@ -42,8 +44,9 @@ export default function StudentProfile() {
           setAcademic({
             degree: ac.degree || '',
             branch: ac.branch || res.student.department || '',
-            semester: res.student.semester || '',
-            cgpa: res.student.cgpa || '',
+            semester: res.student.semester ?? '',
+            cgpa: res.student.cgpa ?? '',
+            graduationYear: res.student.graduationYear ?? '',
             tenthPercentage: ac.tenthPercentage || '',
             twelfthOrDiplomaPercentage: ac.twelfthOrDiplomaPercentage || '',
             backlogs: res.student.backlogs !== undefined ? res.student.backlogs : ''
@@ -59,13 +62,15 @@ export default function StudentProfile() {
 
   const handleUpdateAcademic = async (e) => {
     e.preventDefault();
+    setError('');
+    setMsg('');
     try {
       await studentService.updateAcademicProfile(academic);
       setMsg('Academic profile saved successfully!');
       setTimeout(() => setMsg(''), 3000);
       loadProfile();
     } catch (err) {
-      console.error(err);
+      setError(err.response?.data?.error || 'Failed to save academic profile.');
     }
   };
 
@@ -161,6 +166,13 @@ export default function StudentProfile() {
             <span>{msg}</span>
           </div>
           <button onClick={() => setMsg('')} className="font-bold">✕</button>
+        </div>
+      )}
+
+      {error && (
+        <div role="alert" className="bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 text-xs font-semibold p-4 rounded-xl border border-rose-200 dark:border-rose-800 flex items-center justify-between">
+          <span>{error}</span>
+          <button onClick={() => setError('')} className="font-bold">✕</button>
         </div>
       )}
 
@@ -261,10 +273,26 @@ export default function StudentProfile() {
 
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+                Graduation Year (Batch)
+              </label>
+              <input
+                type="number"
+                min="2000"
+                max="2100"
+                placeholder="e.g. 2027"
+                value={academic.graduationYear}
+                onChange={(e) => setAcademic({ ...academic, graduationYear: e.target.value })}
+                className="px-3.5 py-2.5 w-full text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-blue-500 focus:bg-white dark:focus:bg-slate-900 transition"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
                 Active Backlogs
               </label>
               <input
                 type="number"
+                min="0"
                 placeholder="0"
                 value={academic.backlogs}
                 onChange={(e) => setAcademic({ ...academic, backlogs: e.target.value })}

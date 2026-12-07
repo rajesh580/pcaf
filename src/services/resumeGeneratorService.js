@@ -45,11 +45,11 @@ function generateStandardizedResume(profile) {
   <h2>Academic Education</h2>
   <div class="section-item">
     <div class="item-header">
-      <span>${p.college || 'Ramaiah Institute of Technology'}</span>
-      <span>Graduation: ${p.graduationYear || 2027}</span>
+      <span>${p.college || 'Registered Institution'}</span>
+      <span>Graduation: ${p.graduationYear || 'N/A'}</span>
     </div>
-    <div class="item-sub">${academic.degree || 'B.E.'} in ${p.department?.name || 'Computer Science & Engineering'} — CGPA: ${p.cgpa || '8.2'} / 10.0</div>
-    <div style="font-size: 12px; color: #64748b;">Class 12 / Diploma: ${academic.twelfthOrDiplomaPercentage || '89.6'}% | Class 10: ${academic.tenthPercentage || '92.4'}%</div>
+    <div class="item-sub">${academic.degree || 'B.E. / B.Tech'} in ${p.department?.name || p.department || 'Engineering'} — CGPA: ${p.cgpa !== undefined && p.cgpa !== null ? p.cgpa : 'N/A'} / 10.0</div>
+    ${(academic.twelfthOrDiplomaPercentage || academic.tenthPercentage) ? `<div style="font-size: 12px; color: #64748b;">${academic.twelfthOrDiplomaPercentage ? `Class 12 / Diploma: ${academic.twelfthOrDiplomaPercentage}%` : ''}${academic.twelfthOrDiplomaPercentage && academic.tenthPercentage ? ' | ' : ''}${academic.tenthPercentage ? `Class 10: ${academic.tenthPercentage}%` : ''}</div>` : ''}
   </div>
 
   <h2>Technical Skills</h2>

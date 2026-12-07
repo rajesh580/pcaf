@@ -124,7 +124,8 @@ export default function CollegeDashboard() {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {depts.map((d) => {
-                const numericRate = parseInt(d.placementRate) || 0;
+                const displayRate = d.placementPercentage ?? d.placementRate ?? '0%';
+                const numericRate = parseInt(displayRate, 10) || 0;
                 return (
                   <tr key={d.department} className="hover:bg-slate-50/50">
                     <td className="py-3 px-4 font-semibold text-slate-800 flex items-center gap-2">
@@ -132,7 +133,7 @@ export default function CollegeDashboard() {
                       <span>{d.department}</span>
                     </td>
                     <td className="py-3 px-4 font-bold text-blue-600">
-                      {d.placementRate}
+                      {displayRate}
                     </td>
                     <td className="py-3 px-4 min-w-[200px]">
                       <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">

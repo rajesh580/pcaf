@@ -31,8 +31,15 @@ export default function CollegeStudents() {
   // Selected Student Profile State for Detail Page / Inspector View
   const [selectedStudent, setSelectedStudent] = useState(null);
   const [resumePreviewUrl, setResumePreviewUrl] = useState('');
+  const [resumeMeta, setResumeMeta] = useState({ isPdf: true, fileExt: 'pdf' });
   const [loadingResume, setLoadingResume] = useState(false);
   const [resumeError, setResumeError] = useState('');
+
+  useEffect(() => {
+    return () => {
+      if (resumePreviewUrl) URL.revokeObjectURL(resumePreviewUrl);
+    };
+  }, [resumePreviewUrl]);
 
   const fetchStudents = useCallback(async () => {
     setLoading(true);
@@ -57,6 +64,10 @@ export default function CollegeStudents() {
     setResumePreviewUrl('');
     try {
       const response = await api.get(`/admin/students/${studentUserId}/resume`, { responseType: 'blob' });
+      const contentType = String(response.headers?.['content-type'] || response.data?.type || '').toLowerCase();
+      const isPdf = !contentType || contentType.includes('pdf');
+      const fileExt = contentType.includes('wordprocessingml') ? 'docx' : contentType.includes('msword') ? 'doc' : 'pdf';
+      setResumeMeta({ isPdf, fileExt });
       const url = URL.createObjectURL(response.data);
       setResumePreviewUrl(url);
     } catch (err) {
@@ -339,9 +350,20 @@ export default function CollegeStudents() {
 
             {/* Resume Preview */}
             <div className="space-y-3 border-t border-slate-100 pt-6">
-              <h3 className="font-bold text-slate-900 text-base font-display flex items-center gap-2">
-                <FileText className="w-5 h-5 text-indigo-600" /> Candidate Resume Document
-              </h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-bold text-slate-900 text-base font-display flex items-center gap-2">
+                  <FileText className="w-5 h-5 text-indigo-600" /> Candidate Resume Document
+                </h3>
+                {resumePreviewUrl && (
+                  <a
+                    href={resumePreviewUrl}
+                    download={`student-resume.${resumeMeta.fileExt}`}
+                    className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Download (.{resumeMeta.fileExt})
+                  </a>
+                )}
+              </div>
               {loadingResume ? (
                 <p className="text-xs text-slate-400 italic">Loading resume document...</p>
               ) : resumeError ? (
@@ -349,11 +371,29 @@ export default function CollegeStudents() {
                   {resumeError}
                 </p>
               ) : resumePreviewUrl ? (
-                <iframe
-                  title="Candidate Resume Preview"
-                  src={resumePreviewUrl}
-                  className="w-full h-[600px] rounded-xl border border-slate-200 bg-white"
-                />
+                resumeMeta.isPdf ? (
+                  <iframe
+                    title="Candidate Resume Preview"
+                    src={resumePreviewUrl}
+                    className="w-full h-[600px] rounded-xl border border-slate-200 bg-white"
+                  />
+                ) : (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-6 text-center space-y-3">
+                    <p className="text-sm font-semibold text-slate-700">
+                      This resume is stored as a .{resumeMeta.fileExt} Word document.
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      Word documents cannot be rendered inline inside a browser preview frame.
+                    </p>
+                    <a
+                      href={resumePreviewUrl}
+                      download={`student-resume.${resumeMeta.fileExt}`}
+                      className="inline-flex items-center rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                    >
+                      Download .{resumeMeta.fileExt} Resume
+                    </a>
+                  </div>
+                )
               ) : (
                 <p className="text-xs text-slate-400 italic">No resume uploaded by candidate.</p>
               )}

@@ -29,14 +29,5 @@ export const skillMatchService = {
   getRecommendedProgramsByGaps: async (skillGaps) => {
     const res = await api.post('/skill-enhancement/recommend-by-gaps', { skillGaps });
     return res.data;
-  },
-
-  completeTrainingAndRecalculate: async (programId, student, targetJobRequirement, testScore) => {
-    const res = await api.post(`/skill-enhancement/${programId}/complete-and-recalculate`, {
-      student,
-      targetJobRequirement,
-      testScore
-    });
-    return res.data;
   }
 };

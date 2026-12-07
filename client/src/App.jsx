@@ -17,6 +17,7 @@ import StudentSkills from './pages/student/Skills';
 import StudentResume from './pages/student/Resume';
 import StudentInternships from './pages/student/Internships';
 import StudentJobs from './pages/student/Jobs';
+import OpportunityApply from './pages/student/OpportunityApply';
 import StudentApplications from './pages/student/Applications';
 import StudentRecommendations from './pages/student/Recommendations';
 import SkillMatch from './pages/student/SkillMatch';
@@ -99,7 +100,9 @@ export default function App() {
           <Route path="student/resume" element={<StudentResume />} />
           <Route path="student/standardized-resume" element={<StandardizedResume />} />
           <Route path="student/internships" element={<StudentInternships />} />
+          <Route path="student/internships/:id/apply" element={<OpportunityApply type="INTERNSHIP" />} />
           <Route path="student/jobs" element={<StudentJobs />} />
+          <Route path="student/jobs/:id/apply" element={<OpportunityApply type="JOB" />} />
           <Route path="student/applications" element={<StudentApplications />} />
           <Route path="student/recommendations" element={<StudentRecommendations />} />
           <Route path="student/skill-match" element={<SkillMatch />} />

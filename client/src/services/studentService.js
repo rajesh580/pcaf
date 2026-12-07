@@ -11,11 +11,6 @@ export const studentService = {
     return res.data;
   },
 
-  updateCareerProfile: async (careerData) => {
-    const res = await api.put('/students/career-profile', careerData);
-    return res.data;
-  },
-
   addOrUpdateSkill: async (skillData) => {
     const res = await api.post('/students/skills', skillData);
     return res.data;

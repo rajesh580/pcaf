@@ -33,9 +33,11 @@ export default function MainLayout() {
   const isAuthPage = ['/login', '/register', '/verify-email', '/forgot-password'].includes(location.pathname);
   const isDashboardRoot = ['/dashboard/student', '/dashboard/college', '/dashboard/company', '/dashboard/admin', '/'].includes(location.pathname);
   
-  const title = pageNames[location.pathname] || 
-    location.pathname.split('/').filter(Boolean).pop()?.replace(/-/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()) || 
-    'Workspace';
+  const title = pageNames[location.pathname] ||
+    (/^\/student\/jobs\/[^/]+\/apply$/.test(location.pathname) ? 'Job Application' :
+     /^\/student\/internships\/[^/]+\/apply$/.test(location.pathname) ? 'Internship Application' :
+     location.pathname.split('/').filter(Boolean).pop()?.replace(/-/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()) ||
+     'Workspace');
     
   const breadcrumbs = location.pathname.split('/').filter(Boolean).slice(-2).map((part) => part.replace(/-/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()));
 

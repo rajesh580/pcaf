@@ -3,6 +3,8 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { internshipService } from '../../services/internshipService';
 import { jobService } from '../../services/jobService';
 import api from '../../services/api';
+import RecruiterApplicationsTab from '../../components/RecruiterApplicationsTab';
+import RecruiterPpoTab from '../../components/RecruiterPpoTab';
 
 export default function CompanyRecruitment() {
   const location = useLocation();
@@ -12,6 +14,7 @@ export default function CompanyRecruitment() {
   const [formError, setFormError] = useState('');
   const [posting, setPosting] = useState(false);
   const [applications, setApplications] = useState([]);
+  const [applicationsLoading, setApplicationsLoading] = useState(false);
   const [applicationsError, setApplicationsError] = useState('');
   const [busyApplication, setBusyApplication] = useState('');
   const [expandedApplication, setExpandedApplication] = useState('');
@@ -24,6 +27,9 @@ export default function CompanyRecruitment() {
   const [candidateError, setCandidateError] = useState('');
   const [candidateLoading, setCandidateLoading] = useState(false);
   const [candidateSearched, setCandidateSearched] = useState(false);
+  const [ppoRecords, setPpoRecords] = useState([]);
+  const [ppoLoading, setPpoLoading] = useState(false);
+  const [ppoError, setPpoError] = useState('');
 
   // Post Internship State
   const [internForm, setInternForm] = useState({
@@ -102,12 +108,21 @@ export default function CompanyRecruitment() {
   };
 
   const loadApplications = useCallback(async () => {
+    setApplicationsLoading(true);
     setApplicationsError('');
     try {
-      const { data } = await api.get('/internship-applications/company-applications');
-      setApplications(data.applications || []);
+      const [appsRes, oppsRes] = await Promise.all([
+        api.get('/internship-applications/company-applications'),
+        api.get('/company-suite/opportunities').catch(() => ({ data: { opportunities: [] } }))
+      ]);
+      setApplications(appsRes.data.applications || []);
+      if (oppsRes?.data?.opportunities) {
+        setOpenings(oppsRes.data.opportunities);
+      }
     } catch (err) {
       setApplicationsError(err.response?.data?.error || 'Could not load applications.');
+    } finally {
+      setApplicationsLoading(false);
     }
   }, []);
 
@@ -134,8 +149,9 @@ export default function CompanyRecruitment() {
 
   const updateApplication = async (application, nextStatus) => {
     setBusyApplication(application.id);
+    setApplicationsError('');
     try {
-      const roundDetails = ['TECHNICAL_INTERVIEW', 'HR_INTERVIEW', 'INTERVIEW'].includes(nextStatus) && interviewForm.scheduledTime
+      const roundDetails = ['ASSESSMENT', 'TECHNICAL_INTERVIEW', 'HR_INTERVIEW', 'INTERVIEW'].includes(nextStatus) && interviewForm.scheduledTime
         ? { roundName: interviewForm.roundName || nextStatus.replaceAll('_', ' '), scheduledAt: new Date(interviewForm.scheduledTime).toISOString(), instructions: 'Please join a few minutes early.', platformUrl: interviewForm.meetingUrl }
         : undefined;
       await api.patch(`/internship-applications/${application.id}/status`, { nextStatus, roundDetails });
@@ -187,6 +203,19 @@ export default function CompanyRecruitment() {
     }
   };
 
+  const loadPpoRecords = useCallback(async () => {
+    setPpoLoading(true);
+    setPpoError('');
+    try {
+      const { data } = await api.get('/ppo-conversion/company');
+      setPpoRecords(data.interns || []);
+    } catch (err) {
+      setPpoError(err.response?.data?.error || 'Could not load PPO tracking records.');
+    } finally {
+      setPpoLoading(false);
+    }
+  }, []);
+
   const chooseTab = (tab) => {
     setActiveTab(tab);
     setMsg('');
@@ -196,7 +225,7 @@ export default function CompanyRecruitment() {
 
   useEffect(() => {
     const requestedTab = new URLSearchParams(location.search).get('tab') || 'post-internship';
-    if (['post-internship', 'post-job', 'applications', 'openings', 'candidates', 'schedule'].includes(requestedTab)) {
+    if (['post-internship', 'post-job', 'applications', 'openings', 'candidates', 'schedule', 'ppo'].includes(requestedTab)) {
       setActiveTab(requestedTab);
     }
   }, [location.search]);
@@ -204,7 +233,8 @@ export default function CompanyRecruitment() {
   useEffect(() => {
     if (activeTab === 'applications') loadApplications();
     if (activeTab === 'openings') loadOpenings();
-  }, [activeTab, loadApplications, loadOpenings]);
+    if (activeTab === 'ppo') loadPpoRecords();
+  }, [activeTab, loadApplications, loadOpenings, loadPpoRecords]);
 
   return (
     <div className="space-y-6">
@@ -224,6 +254,7 @@ export default function CompanyRecruitment() {
           ['openings', 'My openings'],
           ['candidates', 'Find candidates'],
           ['schedule', 'Interview details'],
+          ['ppo', 'PPO & Offer Tracker'],
         ].map(([tab, label]) => (
           <button
             type="button"
@@ -684,19 +715,32 @@ export default function CompanyRecruitment() {
       )}
 
       {activeTab === 'applications' && (
-        <section className="space-y-4">
-          <div className="rounded-xl border border-slate-200 bg-white p-5">
-            <h2 className="font-semibold text-slate-900">Candidate applications</h2>
-            <p className="mt-1 text-sm text-slate-500">Review candidates and move each application through the selection stages. To schedule an interview, enter its date in the Schedule Interview tab first.</p>
-          </div>
-          {applicationsError && <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{applicationsError}</div>}
-          {applications.length === 0 ? <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">No applications have been received yet.</div> : <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white"><table className="w-full text-left text-sm"><thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-4 py-3">Candidate</th><th className="px-4 py-3">Opportunity</th><th className="px-4 py-3">Match</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Move to next stage</th></tr></thead><tbody className="divide-y divide-slate-100">{applications.map((application) => {
-            const allowed = { APPLIED: ['UNDER_REVIEW', 'SHORTLISTED', 'REJECTED'], UNDER_REVIEW: ['SHORTLISTED', 'REJECTED'], SHORTLISTED: ['ASSESSMENT', 'TECHNICAL_INTERVIEW', 'REJECTED'], ASSESSMENT: ['TECHNICAL_INTERVIEW', 'REJECTED'], TECHNICAL_INTERVIEW: ['HR_INTERVIEW', 'SELECTED', 'REJECTED'], HR_INTERVIEW: ['SELECTED', 'REJECTED'], SELECTED: ['INTERNSHIP_STARTED'], INTERNSHIP_STARTED: ['INTERNSHIP_COMPLETED'] }[application.status] || [];
-            const expanded = expandedApplication === application.id;
-            const hasResume = resumePreview.applicationId === application.id && resumePreview.url;
-            return <React.Fragment key={application.id}><tr><td className="px-4 py-3"><p className="font-medium text-slate-900">{application.studentName}</p><p className="text-xs text-slate-500">{application.studentEmail}</p><button type="button" aria-expanded={expanded} onClick={() => { setExpandedApplication(expanded ? '' : application.id); if (!expanded && resumePreview.applicationId !== application.id) setResumePreview({ applicationId: '', url: '', mimeType: '', loading: false, error: '' }); }} className="mt-1 text-xs font-semibold text-blue-700 hover:text-blue-900">{expanded ? 'Hide profile' : 'View profile'}</button></td><td className="px-4 py-3">{application.internshipTitle}<p className="text-xs text-slate-500">{application.opportunityType}</p></td><td className="px-4 py-3">{application.matchScore}%</td><td className="px-4 py-3">{application.status.replaceAll('_', ' ')}</td><td className="px-4 py-3">{allowed.length ? <select disabled={busyApplication === application.id} value="" onChange={(event) => updateApplication(application, event.target.value)} className="rounded-md border border-slate-300 px-2 py-1.5 text-xs"><option value="">Choose stage</option>{allowed.map((status) => <option key={status} value={status}>{status.replaceAll('_', ' ')}</option>)}</select> : <span className="text-xs text-slate-400">No further stages</span>}</td></tr>{expanded && <tr><td colSpan={5} className="bg-slate-50 px-4 py-4"><div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]"><section className="space-y-4"><div><h3 className="font-semibold text-slate-900">Student profile</h3><p className="mt-1 text-xs text-slate-500">{[application.studentCollege, application.studentDepartment].filter(Boolean).join(' · ') || 'College details not provided'}{application.studentGraduationYear ? ` · Class of ${application.studentGraduationYear}` : ''}{application.studentCgpa != null ? ` · CGPA ${application.studentCgpa}` : ''}</p><p className="mt-1 text-[11px] font-semibold text-amber-700">Submitted resume: {application.submittedResumeType === 'GENERATED' ? 'Generated profile resume' : application.submittedResumeType === 'UPLOADED' ? 'Uploaded resume' : 'Profile resume'}</p></div><div><h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Skills</h4><div className="flex flex-wrap gap-2">{application.studentSkills?.length ? application.studentSkills.map((skill) => <span key={skill.name} className="rounded-full border border-blue-100 bg-white px-2.5 py-1 text-xs text-slate-700">{skill.name}<span className="ml-1 text-slate-400">{skill.level?.toLowerCase()}</span></span>) : <span className="text-sm text-slate-400">No skills listed</span>}</div></div><div className="grid gap-3 sm:grid-cols-2"><div><h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Certifications</h4><p className="text-sm text-slate-700">{application.studentCertifications?.length ? application.studentCertifications.map((item) => item.name).join(', ') : 'None listed'}</p></div><div><h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Projects</h4><p className="text-sm text-slate-700">{application.studentProjects?.length ? application.studentProjects.join(', ') : 'None listed'}</p></div></div><button type="button" onClick={() => loadCandidateResume(application)} disabled={resumePreview.loading && resumePreview.applicationId === application.id} className="rounded-lg bg-blue-700 px-3.5 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60">{resumePreview.loading && resumePreview.applicationId === application.id ? 'Loading resume…' : hasResume ? 'Hide resume preview' : 'View submitted resume'}</button>{resumePreview.applicationId === application.id && resumePreview.error && <p role="alert" className="text-sm text-rose-700">{resumePreview.error}</p>}</section><section>{hasResume ? <iframe title={`${application.studentName} submitted resume`} src={resumePreview.url} sandbox={resumePreview.mimeType === 'text/html' ? '' : undefined} className="h-[620px] w-full rounded-lg border border-slate-200 bg-white" /> : <div className="flex h-full min-h-40 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">Preview the resume the student selected for this application.</div>}</section></div></td></tr>}</React.Fragment>;
-          })}</tbody></table></div>}
-        </section>
+        <RecruiterApplicationsTab
+          applications={applications}
+          openings={openings}
+          applicationsError={applicationsError}
+          busyApplication={busyApplication}
+          expandedApplication={expandedApplication}
+          setExpandedApplication={setExpandedApplication}
+          resumePreview={resumePreview}
+          setResumePreview={setResumePreview}
+          loadCandidateResume={loadCandidateResume}
+          updateApplication={updateApplication}
+          onRefresh={loadApplications}
+          loading={applicationsLoading}
+          interviewForm={interviewForm}
+          setInterviewForm={setInterviewForm}
+        />
+      )}
+
+      {activeTab === 'ppo' && (
+        <RecruiterPpoTab
+          records={ppoRecords}
+          loading={ppoLoading}
+          error={ppoError}
+          onRefresh={loadPpoRecords}
+          onGoToApplications={() => chooseTab('applications')}
+        />
       )}
     </div>
   );

@@ -21,23 +21,8 @@ export const companyService = {
     return res.data;
   },
 
-  scheduleInterview: async (interviewData) => {
-    const res = await api.post('/company-suite/schedule-interview', interviewData);
-    return res.data;
-  },
-
-  createAssessment: async (assessmentData) => {
-    const res = await api.post('/company-suite/assessments', assessmentData);
-    return res.data;
-  },
-
   getCandidateResume: async (studentId) => {
     const res = await api.get(`/company-suite/candidate-resume/${studentId}`);
-    return res.data;
-  },
-
-  communicateWithCandidate: async (messageData) => {
-    const res = await api.post('/company-suite/communicate', messageData);
     return res.data;
   },
 

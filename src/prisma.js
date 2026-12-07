@@ -65,6 +65,8 @@ function createPrismaClient() {
     resolveTargetIp()
       .then((ip) => {
         const remoteSocket = net.connect(targetPort, ip, () => {
+          remoteSocket.setKeepAlive(true, 15000);
+          clientSocket.setKeepAlive(true, 15000);
           clientSocket.pipe(remoteSocket);
           remoteSocket.pipe(clientSocket);
           clientSocket.resume();

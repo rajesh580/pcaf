@@ -105,7 +105,19 @@ async function applyStudentToOpportunity(userId, opportunityId, type, resumeType
   if (record.deadline < new Date() || record.status !== 'ACTIVE') throw new Error('The application deadline has passed.');
   const candidate = { ...student, skills: student.skills.map(({ skill, level }) => ({ name: skill.name, level })) };
   const evaluation = evaluateSkillMatch(candidate, record);
-  if (!evaluation.isEligible) throw new Error('Your academic profile does not meet the opportunity eligibility requirements.');
+  if (!evaluation.isEligible) {
+    const c = evaluation.criteriaDetails || {};
+    const reasons = [];
+    if (c.cgpa && !c.cgpa.met) reasons.push(`CGPA ${c.cgpa.value} is below minimum ${c.cgpa.required}`);
+    if (c.backlogs && !c.backlogs.met) reasons.push(`active backlogs (${c.backlogs.value}) exceed maximum (${c.backlogs.maxAllowed})`);
+    if (c.department && !c.department.met) reasons.push(`department "${c.department.value || 'Not set'}" is not in eligible departments (${c.department.allowed.join(', ')})`);
+    if (c.graduationYear && !c.graduationYear.met) reasons.push(`graduation year ${c.graduationYear.value} does not match required batch ${c.graduationYear.required}`);
+    throw new Error(
+      reasons.length
+        ? `Not eligible to apply: ${reasons.join('; ')}. Update your Academic Profile if these details are outdated.`
+        : 'Your academic profile does not meet the opportunity eligibility requirements.'
+    );
+  }
   const now = new Date();
   const submittedResume = resumeType === 'UPLOADED'
     ? { type: 'UPLOADED', url: student.resumeUrl }

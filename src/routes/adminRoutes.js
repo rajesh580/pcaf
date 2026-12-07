@@ -467,14 +467,30 @@ router.get('/students/:studentUserId/resume', authenticate, checkPermission('STU
     if (!globalAdmin && !collegeAdmin && !departmentAdmin) return res.status(403).json({ error: 'You cannot view this student resume.' });
     if (!student.resumeUrl) return res.status(404).json({ error: 'No resume is linked to this student profile.' });
 
+    const detectResumeMeta = (urlOrKey = '', contentType = '') => {
+      const lowerUrl = String(urlOrKey).toLowerCase().split('?')[0];
+      const ct = String(contentType).toLowerCase();
+      if (ct.includes('wordprocessingml') || lowerUrl.endsWith('.docx')) {
+        return {
+          mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          filename: 'student-resume.docx',
+        };
+      }
+      if (ct.includes('msword') || lowerUrl.endsWith('.doc')) {
+        return { mime: 'application/msword', filename: 'student-resume.doc' };
+      }
+      return { mime: 'application/pdf', filename: 'student-resume.pdf' };
+    };
+
     // Handle Neon Object Storage
     if (student.resumeUrl.startsWith('neon://')) {
       try {
         const { getFromNeonStorage } = require('../services/uploadService');
         const key = student.resumeUrl.replace('neon://', '');
         const object = await getFromNeonStorage(key);
-        res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', 'inline; filename="student-resume.pdf"');
+        const meta = detectResumeMeta(key, object.ContentType);
+        res.setHeader('Content-Type', meta.mime);
+        res.setHeader('Content-Disposition', `inline; filename="${meta.filename}"`);
         res.setHeader('X-Content-Type-Options', 'nosniff');
         res.setHeader('Cache-Control', 'private, no-store');
         return object.Body.pipe(res);
@@ -486,10 +502,12 @@ router.get('/students/:studentUserId/resume', authenticate, checkPermission('STU
 
     // Handle local file stored on disk
     if (student.resumeUrl.startsWith('/uploads/')) {
-      const localFilePath = path.join(__dirname, '../..', student.resumeUrl);
-      if (fs.existsSync(localFilePath)) {
-        res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', 'inline; filename="student-resume.pdf"');
+      const uploadsRoot = path.resolve(__dirname, '../../uploads');
+      const localFilePath = path.resolve(__dirname, '../..', student.resumeUrl.replace(/^\/+/, ''));
+      if (localFilePath.startsWith(uploadsRoot + path.sep) && fs.existsSync(localFilePath)) {
+        const meta = detectResumeMeta(localFilePath);
+        res.setHeader('Content-Type', meta.mime);
+        res.setHeader('Content-Disposition', `inline; filename="${meta.filename}"`);
         res.setHeader('X-Content-Type-Options', 'nosniff');
         res.setHeader('Cache-Control', 'private, no-store');
         return fs.createReadStream(localFilePath).pipe(res);
@@ -497,7 +515,15 @@ router.get('/students/:studentUserId/resume', authenticate, checkPermission('STU
     }
 
     const cached = await cacheCloudinaryResume(student.resumeUrl);
-    if (cached.extension !== '.pdf') return res.status(415).json({ error: 'This resume is not a PDF and cannot be previewed inline.' });
+    if (cached.extension === '.doc' || cached.extension === '.docx') {
+      const meta = detectResumeMeta(cached.extension);
+      res.setHeader('Content-Type', meta.mime);
+      res.setHeader('Content-Disposition', `attachment; filename="${meta.filename}"`);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'private, no-store');
+      return fs.createReadStream(cached.filePath).pipe(res);
+    }
+    if (cached.extension !== '.pdf') return res.status(415).json({ error: 'Unsupported resume file format.' });
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', 'inline; filename="student-resume.pdf"');
     res.setHeader('X-Content-Type-Options', 'nosniff');

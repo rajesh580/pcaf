@@ -50,7 +50,7 @@ router.post('/:id/apply', authenticate, authorize('STUDENT'), async (req, res) =
     const result = await applyStudentToOpportunity(req.user.id, req.params.id, 'JOB', req.body.resumeType);
     res.status(201).json({ message: 'Job application submitted successfully.', application: { ...result.application, jobId: result.application.opportunityId, jobTitle: result.application.opportunity.title, companyName: result.application.opportunity.company.name, appliedAt: result.application.createdAt } });
   } catch (error) {
-    const status = error.message.includes('already applied') ? 409 : error.message.includes('not found') ? 404 : error.message.includes('profile') ? 404 : 400;
+    const status = error.message.includes('already applied') ? 409 : error.message.includes('not found') ? 404 : error.message.includes('profile not found') ? 404 : 400;
     res.status(status).json({ error: error.message });
   }
 });

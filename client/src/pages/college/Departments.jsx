@@ -87,11 +87,12 @@ export default function CollegeDepartments() {
 
   const handleToggleStatus = async (id, currentStatus) => {
     const next = currentStatus === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
+    setErrorMsg('');
     try {
       await collegeService.toggleDepartmentStatus(id, next);
       loadDepartments();
     } catch (err) {
-      console.error(err);
+      setErrorMsg(err.response?.data?.error || 'Failed to update department status.');
     }
   };
 
@@ -268,7 +269,7 @@ export default function CollegeDepartments() {
                         <td className="py-4 px-6 font-semibold text-slate-800 dark:text-slate-200">{u.name || '—'}</td>
                         <td className="py-4 px-6 text-slate-600 dark:text-slate-400">{u.email}</td>
                         <td className="py-4 px-6 font-bold text-blue-600 dark:text-blue-400">
-                          {u.departmentId || u.department?.code || '—'}
+                          {u.department?.code || u.department?.name || u.departmentId || '—'}
                         </td>
                         <td className="py-4 px-6">
                           <span className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-bold ${u.isVerified ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800' : 'bg-amber-50 text-amber-700 border border-amber-200'}`}>

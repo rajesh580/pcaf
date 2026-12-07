@@ -30,9 +30,10 @@ router.get('/standardized-resume', authenticate, async (req, res) => {
       name: student.name,
       email: req.user.email,
       college: student.college?.name || 'Registered College',
-      department: student.department?.name || 'Engineering',
+      department: { name: student.department?.name || 'Engineering' },
       graduationYear: student.graduationYear || 2027,
-      cgpa: student.cgpa || 0,
+      cgpa: student.cgpa ?? 0,
+      links: { github: student.githubUrl, linkedin: student.linkedinUrl },
       resumeUrl: student.resumeUrl || null,
       skills: student.skills.map((s) => ({
         name: s.skill?.name || 'Skill',
@@ -120,27 +121,44 @@ router.get('/profile', authenticate, async (req, res) => {
  */
 router.put('/academic-profile', authenticate, async (req, res) => {
   try {
-    const { degree, branch, semester, cgpa, tenthPercentage, twelfthOrDiplomaPercentage, backlogs } = req.body;
+    const { degree, branch, semester, cgpa, graduationYear, tenthPercentage, twelfthOrDiplomaPercentage, backlogs } = req.body;
 
     const student = await prisma.student.findFirst({ where: { userId: req.user.id } });
     if (!student) return res.status(404).json({ error: 'Student record not found' });
 
+    const parsedSemester = semester !== undefined && semester !== '' ? parseInt(semester, 10) : student.semester;
+    const parsedCgpa = cgpa !== undefined && cgpa !== '' ? parseFloat(cgpa) : student.cgpa;
+    const parsedBacklogs = backlogs !== undefined && backlogs !== '' ? parseInt(backlogs, 10) : student.backlogs;
+    const parsedGradYear = graduationYear !== undefined && graduationYear !== '' ? parseInt(graduationYear, 10) : student.graduationYear;
+
+    if (Number.isFinite(parsedCgpa) && (parsedCgpa < 0 || parsedCgpa > 10)) {
+      return res.status(400).json({ error: 'CGPA must be between 0 and 10.' });
+    }
+    if (Number.isFinite(parsedGradYear) && (parsedGradYear < 2000 || parsedGradYear > 2100)) {
+      return res.status(400).json({ error: 'Graduation year must be between 2000 and 2100.' });
+    }
+    if (Number.isFinite(parsedBacklogs) && parsedBacklogs < 0) {
+      return res.status(400).json({ error: 'Backlogs cannot be negative.' });
+    }
+
     const updated = await prisma.student.update({
       where: { id: student.id },
       data: {
-        semester: semester !== undefined ? parseInt(semester, 10) : student.semester,
-        cgpa: cgpa !== undefined ? parseFloat(cgpa) : student.cgpa,
-        backlogs: backlogs !== undefined ? parseInt(backlogs, 10) : student.backlogs
+        semester: Number.isFinite(parsedSemester) ? parsedSemester : student.semester,
+        cgpa: Number.isFinite(parsedCgpa) ? parsedCgpa : student.cgpa,
+        backlogs: Number.isFinite(parsedBacklogs) ? parsedBacklogs : student.backlogs,
+        graduationYear: Number.isFinite(parsedGradYear) ? parsedGradYear : student.graduationYear,
       }
     });
 
     res.json({
       message: 'Academic profile updated successfully in database',
       academicProfile: {
-        degree: degree || 'B.E.',
+        degree: degree || 'B.E. / B.Tech',
         branch: branch || '',
         semester: updated.semester,
         cgpa: updated.cgpa,
+        graduationYear: updated.graduationYear,
         tenthPercentage: tenthPercentage || 0,
         twelfthOrDiplomaPercentage: twelfthOrDiplomaPercentage || 0,
         backlogs: updated.backlogs

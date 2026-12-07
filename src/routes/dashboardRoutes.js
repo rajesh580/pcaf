@@ -66,7 +66,7 @@ router.get('/student', authenticate, async (req, res) => {
         recommendedJobs: ranked.filter(({ opportunity }) => opportunity.type === 'JOB').length,
         applications: applications.filter((application) => application.status !== 'WITHDRAWN').length,
         shortlisted: applications.filter((application) => ['SHORTLISTED', 'ASSESSMENT', 'INTERVIEW', 'SELECTED', 'JOINED', 'COMPLETED', 'INTERNSHIP_COMPLETED'].includes(application.status)).length,
-        interviews: applications.filter((application) => application.status === 'INTERVIEW').length,
+        interviews: applications.filter((application) => ['TECHNICAL_INTERVIEW', 'HR_INTERVIEW', 'INTERVIEW'].includes(application.status)).length,
         skillGaps, recommendedCourses: programCount
       },
       generatedAt: new Date().toISOString()

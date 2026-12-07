@@ -2,10 +2,24 @@ import React, { useEffect, useState } from 'react';
 import api from '../services/api';
 import { authService } from '../services/authService';
 
-const formatRole = (role = '') => role.toLowerCase().split('_').map((part) => part[0]?.toUpperCase() + part.slice(1)).join(' ');
+const formatRole = (role = '') => role.toLowerCase().split('_').map((part) => (part ? part[0].toUpperCase() + part.slice(1) : '')).join(' ');
 
 export default function Settings() {
   const [user, setUser] = useState(() => authService.getCurrentUser() || {});
+  const [displayName, setDisplayName] = useState(() => authService.getCurrentUser()?.name || '');
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileMessage, setProfileMessage] = useState('');
+  const [profileError, setProfileError] = useState('');
+
+  const [passwordForm, setPasswordForm] = useState({
+    currentPassword: '',
+    newPassword: '',
+    confirmPassword: '',
+  });
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [passwordMessage, setPasswordMessage] = useState('');
+  const [passwordError, setPasswordError] = useState('');
+
   const [file, setFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState('');
   const [uploading, setUploading] = useState(false);
@@ -17,6 +31,7 @@ export default function Settings() {
     api.get('/auth/profile').then(({ data }) => {
       if (!active) return;
       setUser((current) => ({ ...current, ...data.profile }));
+      if (data.profile?.name) setDisplayName(data.profile.name);
       if (data.profile?.photoUrl) authService.updateCurrentUser({ photoUrl: data.profile.photoUrl });
     }).catch(() => {});
     return () => { active = false; };
@@ -78,6 +93,63 @@ export default function Settings() {
     }
   };
 
+  const handleProfileSave = async (event) => {
+    event.preventDefault();
+    const trimmed = displayName.trim();
+    setProfileMessage('');
+    setProfileError('');
+    if (!trimmed) {
+      setProfileError('Display name cannot be empty.');
+      return;
+    }
+
+    setSavingProfile(true);
+    try {
+      const { data } = await api.put('/auth/profile', { name: trimmed });
+      const updatedUser = authService.updateCurrentUser({ name: data.profile?.name || trimmed });
+      setUser(updatedUser || { ...user, name: trimmed });
+      setDisplayName(data.profile?.name || trimmed);
+      setProfileMessage('Account display name updated successfully.');
+    } catch (err) {
+      setProfileError(err.response?.data?.error || 'Could not update your display name.');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handlePasswordChange = async (event) => {
+    event.preventDefault();
+    setPasswordMessage('');
+    setPasswordError('');
+
+    if (!passwordForm.currentPassword || !passwordForm.newPassword) {
+      setPasswordError('Please fill in both your current and new password.');
+      return;
+    }
+    if (passwordForm.newPassword.length < 6) {
+      setPasswordError('New password must be at least 6 characters long.');
+      return;
+    }
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      setPasswordError('New password and confirmation do not match.');
+      return;
+    }
+
+    setSavingPassword(true);
+    try {
+      const { data } = await api.post('/auth/change-password', {
+        currentPassword: passwordForm.currentPassword,
+        newPassword: passwordForm.newPassword,
+      });
+      setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      setPasswordMessage(data.message || 'Password updated successfully.');
+    } catch (err) {
+      setPasswordError(err.response?.data?.error || 'Could not update password.');
+    } finally {
+      setSavingPassword(false);
+    }
+  };
+
   const displayImage = previewUrl || user.photoUrl;
   const initials = (user.name || user.email || 'U').trim().slice(0, 1).toUpperCase();
 
@@ -86,7 +158,7 @@ export default function Settings() {
       <header>
         <p className="text-xs font-semibold uppercase tracking-widest text-amber-700">Account</p>
         <h1 className="mt-1 text-2xl font-bold text-slate-900">Settings</h1>
-        <p className="mt-1 text-sm text-slate-500">Manage your account picture and basic profile details.</p>
+        <p className="mt-1 text-sm text-slate-500">Manage your account picture, display name, and password.</p>
       </header>
 
       <section className="max-w-3xl overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
@@ -130,6 +202,109 @@ export default function Settings() {
             </button>
             {file && <span className="text-sm text-slate-500">{file.name}</span>}
           </div>
+        </form>
+      </section>
+
+      <section className="max-w-3xl overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div className="border-b border-slate-100 px-6 py-5">
+          <h2 className="text-base font-bold text-slate-900">Account profile</h2>
+          <p className="mt-1 text-sm text-slate-500">Update your display name shown across dashboards and applications.</p>
+        </div>
+
+        <form onSubmit={handleProfileSave} className="space-y-4 p-6">
+          {profileMessage && <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{profileMessage}</div>}
+          {profileError && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{profileError}</div>}
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="settings-display-name" className="block text-sm font-semibold text-slate-700">Display name</label>
+              <input
+                id="settings-display-name"
+                type="text"
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                required
+                className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                placeholder="Your full name"
+              />
+            </div>
+            <div>
+              <label htmlFor="settings-email" className="block text-sm font-semibold text-slate-700">Email address</label>
+              <input
+                id="settings-email"
+                type="email"
+                value={user.email || ''}
+                disabled
+                className="mt-1.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm text-slate-500"
+              />
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={savingProfile}
+            className="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {savingProfile ? 'Saving name…' : 'Save display name'}
+          </button>
+        </form>
+      </section>
+
+      <section className="max-w-3xl overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div className="border-b border-slate-100 px-6 py-5">
+          <h2 className="text-base font-bold text-slate-900">Change password</h2>
+          <p className="mt-1 text-sm text-slate-500">Use a strong password of at least 6 characters to secure your portal access.</p>
+        </div>
+
+        <form onSubmit={handlePasswordChange} className="space-y-4 p-6">
+          {passwordMessage && <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{passwordMessage}</div>}
+          {passwordError && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{passwordError}</div>}
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div>
+              <label htmlFor="current-password" className="block text-sm font-semibold text-slate-700">Current password</label>
+              <input
+                id="current-password"
+                type="password"
+                value={passwordForm.currentPassword}
+                onChange={(e) => setPasswordForm({ ...passwordForm, currentPassword: e.target.value })}
+                required
+                className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+              />
+            </div>
+            <div>
+              <label htmlFor="new-password" className="block text-sm font-semibold text-slate-700">New password</label>
+              <input
+                id="new-password"
+                type="password"
+                value={passwordForm.newPassword}
+                onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
+                required
+                minLength={6}
+                className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+              />
+            </div>
+            <div>
+              <label htmlFor="confirm-password" className="block text-sm font-semibold text-slate-700">Confirm new password</label>
+              <input
+                id="confirm-password"
+                type="password"
+                value={passwordForm.confirmPassword}
+                onChange={(e) => setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })}
+                required
+                minLength={6}
+                className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+              />
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={savingPassword}
+            className="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {savingPassword ? 'Updating password…' : 'Update password'}
+          </button>
         </form>
       </section>
     </div>

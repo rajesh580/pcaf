@@ -63,12 +63,16 @@ const roleLinks = {
   COMPANY_ADMIN: [
     ['/dashboard/company', 'Overview', LayoutDashboard],
     ['/company/recruitment', 'Recruitment Portal', Briefcase],
+    ['/company/recruitment?tab=applications', 'Applications', FileText],
+    ['/company/recruitment?tab=ppo', 'PPO Offer Tracker', Award],
     ['/company/recruitment?tab=candidates', 'Talent Search', Search],
     ['/company/reports', 'Hiring Analytics', BarChart3]
   ],
   COMPANY_RECRUITER: [
     ['/dashboard/company', 'Overview', LayoutDashboard],
     ['/company/recruitment', 'Recruitment Portal', Briefcase],
+    ['/company/recruitment?tab=applications', 'Applications', FileText],
+    ['/company/recruitment?tab=ppo', 'PPO Offer Tracker', Award],
     ['/company/recruitment?tab=candidates', 'Talent Search', Search],
     ['/company/reports', 'Hiring Analytics', BarChart3]
   ],

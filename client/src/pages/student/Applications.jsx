@@ -141,11 +141,25 @@ export default function Applications() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {apps.map((a) => (
+                {apps.map((a) => {
+                  const hasRoundLogistics = Boolean(
+                    a.selectionRoundDetails?.roundName ||
+                    a.selectionRoundDetails?.scheduledAt ||
+                    a.selectionRoundDetails?.platformUrl
+                  );
+                  const canWithdraw = ['APPLIED', 'UNDER_REVIEW', 'SHORTLISTED', 'ASSESSMENT', 'TECHNICAL_INTERVIEW', 'HR_INTERVIEW', 'INTERVIEW', 'SELECTED'].includes(a.status);
+                  return (
                   <tr key={a.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition">
                     <td className="py-4 px-6">
-                      <div className="font-bold text-slate-900 dark:text-white font-display text-sm">{a.internshipTitle}</div>
-                      <div className="text-xs text-slate-500 dark:text-slate-400">{a.companyName}</div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-slate-900 dark:text-white font-display text-sm">{a.jobTitle || a.internshipTitle}</span>
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${a.opportunityType === 'JOB' ? 'bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-950/50 dark:text-blue-300' : 'bg-purple-50 text-purple-700 border border-purple-200 dark:bg-purple-950/50 dark:text-purple-300'}`}>
+                          {a.opportunityType === 'JOB' ? 'Full-Time Job' : 'Internship'}
+                        </span>
+                      </div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        {a.companyName} {a.appliedAt ? `• Applied ${new Date(a.appliedAt).toLocaleDateString()}` : ''}
+                      </div>
                     </td>
                     <td className="py-4 px-6 font-bold text-blue-600 dark:text-blue-400 text-sm font-display">
                       {a.matchScore}%
@@ -157,7 +171,7 @@ export default function Applications() {
                       </span>
                     </td>
                     <td className="py-4 px-6 text-right space-x-3">
-                      {a.selectionRoundDetails && (
+                      {hasRoundLogistics && (
                         <button
                           onClick={() => setRoundModal(a)}
                           className="inline-flex items-center gap-1 text-xs text-blue-600 dark:text-blue-400 hover:underline font-bold"
@@ -166,7 +180,7 @@ export default function Applications() {
                           <span>View Logistics</span>
                         </button>
                       )}
-                      {a.status !== 'WITHDRAWN' && a.status !== 'INTERNSHIP_COMPLETED' && (
+                      {canWithdraw && (
                         <button
                           onClick={() => handleWithdraw(a.id)}
                           className="inline-flex items-center gap-1 text-xs text-rose-500 hover:underline font-semibold"
@@ -175,9 +189,13 @@ export default function Applications() {
                           <span>Withdraw</span>
                         </button>
                       )}
+                      {!hasRoundLogistics && !canWithdraw && (
+                        <span className="text-[11px] text-slate-400">Closed</span>
+                      )}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -199,20 +217,28 @@ export default function Applications() {
             </div>
 
             <div className="space-y-3 text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-100 dark:border-slate-800">
-              <div><strong className="text-slate-900 dark:text-white">Round:</strong> {roundModal.selectionRoundDetails.roundName}</div>
-              <div><strong className="text-slate-900 dark:text-white">Scheduled Time:</strong> {new Date(roundModal.selectionRoundDetails.scheduledAt).toLocaleString()}</div>
-              <div><strong className="text-slate-900 dark:text-white">Instructions:</strong> {roundModal.selectionRoundDetails.instructions}</div>
+              {roundModal.selectionRoundDetails?.roundName && (
+                <div><strong className="text-slate-900 dark:text-white">Round:</strong> {roundModal.selectionRoundDetails.roundName}</div>
+              )}
+              {roundModal.selectionRoundDetails?.scheduledAt && !Number.isNaN(new Date(roundModal.selectionRoundDetails.scheduledAt).getTime()) && (
+                <div><strong className="text-slate-900 dark:text-white">Scheduled Time:</strong> {new Date(roundModal.selectionRoundDetails.scheduledAt).toLocaleString()}</div>
+              )}
+              {roundModal.selectionRoundDetails?.instructions && (
+                <div><strong className="text-slate-900 dark:text-white">Instructions:</strong> {roundModal.selectionRoundDetails.instructions}</div>
+              )}
             </div>
 
-            <a
-              href={roundModal.selectionRoundDetails.platformUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center justify-center gap-2 w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs py-3 rounded-xl transition shadow-md shadow-blue-600/20"
-            >
-              <span>Enter Test / Interview Room</span>
-              <ExternalLink className="w-4 h-4" />
-            </a>
+            {roundModal.selectionRoundDetails?.platformUrl && (
+              <a
+                href={roundModal.selectionRoundDetails.platformUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center justify-center gap-2 w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs py-3 rounded-xl transition shadow-md shadow-blue-600/20"
+              >
+                <span>Enter Test / Interview Room</span>
+                <ExternalLink className="w-4 h-4" />
+              </a>
+            )}
           </div>
         </div>
       )}

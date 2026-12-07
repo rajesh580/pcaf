@@ -31,14 +31,23 @@ router.get('/candidate-resume/:applicationId', authenticate, checkPermission('ST
     const resumeUrl = selectedResume?.type === 'UPLOADED' ? selectedResume.url : application?.student?.resumeUrl;
     if (!resumeUrl) return res.status(404).json({ error: 'No resume is available for this applicant.' });
 
+    const ext = path.extname(resumeUrl.split('?')[0]).toLowerCase();
+    const mimeByExt = {
+      '.pdf': 'application/pdf',
+      '.doc': 'application/msword',
+      '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    };
+    const detectedMime = mimeByExt[ext] || 'application/pdf';
+    const disposition = detectedMime === 'application/pdf' ? `inline; filename="candidate-resume.pdf"` : `attachment; filename="candidate-resume${ext || '.docx'}"`;
+
     // Handle Neon Object Storage
     if (resumeUrl.startsWith('neon://')) {
       try {
         const { getFromNeonStorage } = require('../services/uploadService');
         const key = resumeUrl.replace('neon://', '');
         const object = await getFromNeonStorage(key);
-        res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', 'inline; filename="candidate-resume.pdf"');
+        res.setHeader('Content-Type', object.ContentType || detectedMime);
+        res.setHeader('Content-Disposition', disposition);
         res.setHeader('X-Content-Type-Options', 'nosniff');
         res.setHeader('Cache-Control', 'private, no-store');
         return object.Body.pipe(res);
@@ -52,8 +61,8 @@ router.get('/candidate-resume/:applicationId', authenticate, checkPermission('ST
     if (resumeUrl.startsWith('/uploads/')) {
       const localFilePath = path.join(__dirname, '../..', resumeUrl);
       if (fs.existsSync(localFilePath)) {
-        res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', 'inline; filename="candidate-resume.pdf"');
+        res.setHeader('Content-Type', detectedMime);
+        res.setHeader('Content-Disposition', disposition);
         res.setHeader('X-Content-Type-Options', 'nosniff');
         res.setHeader('Cache-Control', 'private, no-store');
         return fs.createReadStream(localFilePath).pipe(res);
@@ -91,6 +100,8 @@ router.get('/opportunities', authenticate, checkPermission('OPPORTUNITY_VIEW'), 
       createdAt: opportunity.createdAt,
       workMode: opportunity.workMode,
       location: opportunity.location,
+      salaryPackage: opportunity.salary || '',
+      stipend: opportunity.stipend || '',
       applicationCount: opportunity._count.applications,
     })) });
   } catch (error) {
@@ -149,6 +160,14 @@ router.get('/metrics', authenticate, checkPermission('OPPORTUNITY_VIEW'), async 
       }),
     ]);
     const company = await prisma.company.findUnique({ where: { id: req.user.recruiterAtId }, select: { name: true } });
+    const ppoCandidates = await prisma.application.findMany({
+      where: {
+        opportunity: { companyId: req.user.recruiterAtId },
+        status: { in: ['SELECTED', 'INTERNSHIP_STARTED', 'INTERNSHIP_COMPLETED', 'JOINED', 'COMPLETED'] },
+      },
+      select: { selectionRoundDetails: true },
+    });
+    const internshipConversions = ppoCandidates.filter((item) => item.selectionRoundDetails?.ppoTracking?.ppoDetails?.offered).length;
 
     res.json({
       companyName: company?.name || 'Corporate Partner',
@@ -159,7 +178,7 @@ router.get('/metrics', authenticate, checkPermission('OPPORTUNITY_VIEW'), async 
         shortlisted,
         interviews,
         selected,
-        internshipConversions: 0,
+        internshipConversions,
         activeOpenings: activeInternships + activeJobs,
       },
       applicationsByStatus: applicationsByStatus.map((item) => ({ status: item.status, count: item._count._all })),

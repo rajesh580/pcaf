@@ -60,7 +60,7 @@ export default function AdminDashboard() {
   const [users, setUsers] = useState([]);
   const [students, setStudents] = useState([]);
   const [selectedStudent, setSelectedStudent] = useState(null);
-  const [studentResume, setStudentResume] = useState({ url: '', loading: false, error: '' });
+  const [studentResume, setStudentResume] = useState({ url: '', isPdf: true, fileExt: 'pdf', loading: false, error: '' });
   const [colleges, setColleges] = useState([]);
   const [companies, setCompanies] = useState([]);
   const [auditLogs, setAuditLogs] = useState([]);
@@ -145,17 +145,20 @@ export default function AdminDashboard() {
     setSelectedStudent(student);
     setActiveTab('student-profile');
     if (student.studentProfile?.resumeUrl) loadStudentResume(student.id);
-    else setStudentResume({ url: '', loading: false, error: '' });
+    else setStudentResume({ url: '', isPdf: true, fileExt: 'pdf', loading: false, error: '' });
   };
 
   const loadStudentResume = async (studentUserId = selectedStudent?.id) => {
     if (!studentUserId) return;
-    setStudentResume({ url: '', loading: true, error: '' });
+    setStudentResume({ url: '', isPdf: true, fileExt: 'pdf', loading: true, error: '' });
     try {
       const response = await api.get(`/admin/students/${studentUserId}/resume`, { responseType: 'blob' });
-      setStudentResume({ url: URL.createObjectURL(response.data), loading: false, error: '' });
+      const contentType = String(response.headers?.['content-type'] || response.data?.type || '').toLowerCase();
+      const isPdf = !contentType || contentType.includes('pdf');
+      const fileExt = contentType.includes('wordprocessingml') ? 'docx' : contentType.includes('msword') ? 'doc' : 'pdf';
+      setStudentResume({ url: URL.createObjectURL(response.data), isPdf, fileExt, loading: false, error: '' });
     } catch (err) {
-      setStudentResume({ url: '', loading: false, error: 'Could not load this resume. It may be missing or not available as a PDF.' });
+      setStudentResume({ url: '', isPdf: true, fileExt: 'pdf', loading: false, error: 'Could not load this resume. It may be missing or unreadable.' });
     }
   };
 
@@ -381,7 +384,7 @@ export default function AdminDashboard() {
                 type="button"
                 onClick={() => {
                   setSelectedStudent(null);
-                  setStudentResume({ url: '', loading: false, error: '' });
+                  setStudentResume({ url: '', isPdf: true, fileExt: 'pdf', loading: false, error: '' });
                   handleTabChange('students');
                 }}
                 className="ml-2 font-bold hover:text-amber-100"
@@ -1167,7 +1170,7 @@ export default function AdminDashboard() {
         const profile = selectedStudent.studentProfile || {};
         const closeProfile = () => {
           setSelectedStudent(null);
-          setStudentResume({ url: '', loading: false, error: '' });
+          setStudentResume({ url: '', isPdf: true, fileExt: 'pdf', loading: false, error: '' });
           setActiveTab('students');
         };
         return (
@@ -1221,9 +1224,9 @@ export default function AdminDashboard() {
                 </div>
 
                 <section className="flex min-h-[360px] flex-col p-4 sm:p-6 lg:min-h-[620px]">
-                  <div className="mb-3 flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-sm font-bold text-slate-900">Resume</h3><p className="mt-0.5 text-xs text-slate-500">Private preview available to administrators</p></div>{profile.resumeUrl && !studentResume.url && <button type="button" onClick={() => loadStudentResume(selectedStudent.id)} disabled={studentResume.loading} className="rounded-lg bg-blue-700 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-60">{studentResume.loading ? 'Loading resume…' : 'Open resume'}</button>}</div>
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-sm font-bold text-slate-900">Resume</h3><p className="mt-0.5 text-xs text-slate-500">Private preview available to administrators</p></div>{profile.resumeUrl && !studentResume.url && <button type="button" onClick={() => loadStudentResume(selectedStudent.id)} disabled={studentResume.loading} className="rounded-lg bg-blue-700 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-60">{studentResume.loading ? 'Loading resume…' : 'Open resume'}</button>}{studentResume.url && <a href={studentResume.url} download={`student-resume.${studentResume.fileExt || 'pdf'}`} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Download (.{studentResume.fileExt || 'pdf'})</a>}</div>
                   {studentResume.error && <div role="alert" className="mb-3 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{studentResume.error}</div>}
-                  {studentResume.url ? <iframe title={`${selectedStudent.name || 'Student'} resume`} src={studentResume.url} className="min-h-[520px] w-full flex-1 rounded-xl border border-slate-200 bg-white" /> : studentResume.loading ? <div className="grid min-h-[300px] flex-1 place-items-center rounded-xl border border-slate-200 bg-slate-50 p-6 text-sm text-slate-500">Loading the student resume…</div> : <div className="grid min-h-[300px] flex-1 place-items-center rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center">{profile.resumeUrl ? <p className="text-sm text-slate-500">Select <strong>Open resume</strong> to view the PDF here.</p> : <p className="text-sm text-slate-500">This student has not uploaded a resume.</p>}</div>}
+                  {studentResume.url ? (studentResume.isPdf ? <iframe title={`${selectedStudent.name || 'Student'} resume`} src={studentResume.url} className="min-h-[520px] w-full flex-1 rounded-xl border border-slate-200 bg-white" /> : <div className="grid min-h-[300px] flex-1 place-items-center rounded-xl border border-slate-200 bg-slate-50 p-6 text-center"><div className="space-y-3"><p className="text-sm font-semibold text-slate-700">This resume is stored as a .{studentResume.fileExt} Word document.</p><p className="text-xs text-slate-500">Browsers cannot render Word documents inline inside a preview frame.</p><a href={studentResume.url} download={`student-resume.${studentResume.fileExt}`} className="inline-flex items-center rounded-lg bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800">Download .{studentResume.fileExt} Resume</a></div></div>) : studentResume.loading ? <div className="grid min-h-[300px] flex-1 place-items-center rounded-xl border border-slate-200 bg-slate-50 p-6 text-sm text-slate-500">Loading the student resume…</div> : <div className="grid min-h-[300px] flex-1 place-items-center rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center">{profile.resumeUrl ? <p className="text-sm text-slate-500">Select <strong>Open resume</strong> to view or download the document here.</p> : <p className="text-sm text-slate-500">This student has not uploaded a resume.</p>}</div>}
                 </section>
               </div>
               <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-slate-200 bg-white px-5 py-3 sm:px-7">
