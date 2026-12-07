@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../services/api';
 import { authService } from '../services/authService';
+import { ApplicationStatusBadges, AppliedStatusAction } from '../components/ApplicationStatusPills';
 import {
   Search as SearchIcon,
   GraduationCap,
@@ -241,6 +242,11 @@ export default function Search() {
                               {j.package}
                             </span>
                           </div>
+                          {isStudent && j.myApplicationStatus && (
+                            <div className="mt-2.5">
+                              <ApplicationStatusBadges status={j.myApplicationStatus} />
+                            </div>
+                          )}
                           <div className="flex flex-wrap gap-1.5 mt-3">
                             {j.skills?.map((s) => (
                               <span key={s} className="text-[11px] bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-2.5 py-0.5 rounded-md">
@@ -251,13 +257,17 @@ export default function Search() {
                         </div>
                         {(isStudent || isCompany) && (
                           <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex justify-end">
-                            <Link
-                              to={isStudent ? `/student/jobs/${j.id}/apply` : '/company/recruitment'}
-                              className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:text-blue-700"
-                            >
-                              <span>{isStudent ? 'View & Apply' : 'Open Recruitment Hub'}</span>
-                              <ArrowRight className="w-3.5 h-3.5" />
-                            </Link>
+                            {isStudent && j.myApplicationStatus ? (
+                              <AppliedStatusAction status={j.myApplicationStatus} compact />
+                            ) : (
+                              <Link
+                                to={isStudent ? `/student/jobs/${j.id}/apply` : '/company/recruitment'}
+                                className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:text-blue-700"
+                              >
+                                <span>{isStudent ? 'View & Apply' : 'Open Recruitment Hub'}</span>
+                                <ArrowRight className="w-3.5 h-3.5" />
+                              </Link>
+                            )}
                           </div>
                         )}
                       </div>
@@ -285,6 +295,11 @@ export default function Search() {
                               {i.stipend}
                             </span>
                           </div>
+                          {isStudent && i.myApplicationStatus && (
+                            <div className="mt-2.5">
+                              <ApplicationStatusBadges status={i.myApplicationStatus} />
+                            </div>
+                          )}
                           <div className="flex flex-wrap gap-1.5 mt-3">
                             {i.skills?.map((s) => (
                               <span key={s} className="text-[11px] bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-2.5 py-0.5 rounded-md">
@@ -295,13 +310,17 @@ export default function Search() {
                         </div>
                         {(isStudent || isCompany) && (
                           <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex justify-end">
-                            <Link
-                              to={isStudent ? `/student/internships/${i.id}/apply` : '/company/recruitment'}
-                              className="inline-flex items-center gap-1.5 text-xs font-semibold text-purple-600 hover:text-purple-700"
-                            >
-                              <span>{isStudent ? 'View & Apply' : 'Open Recruitment Hub'}</span>
-                              <ArrowRight className="w-3.5 h-3.5" />
-                            </Link>
+                            {isStudent && i.myApplicationStatus ? (
+                              <AppliedStatusAction status={i.myApplicationStatus} compact />
+                            ) : (
+                              <Link
+                                to={isStudent ? `/student/internships/${i.id}/apply` : '/company/recruitment'}
+                                className="inline-flex items-center gap-1.5 text-xs font-semibold text-purple-600 hover:text-purple-700"
+                              >
+                                <span>{isStudent ? 'View & Apply' : 'Open Recruitment Hub'}</span>
+                                <ArrowRight className="w-3.5 h-3.5" />
+                              </Link>
+                            )}
                           </div>
                         )}
                       </div>
@@ -469,21 +488,28 @@ export default function Search() {
                   </h3>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {results.opportunities.map((opp) => (
-                      <div key={opp.id} className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between gap-3">
-                        <div>
+                      <div key={opp.id} className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-wrap items-center justify-between gap-3">
+                        <div className="space-y-1.5">
                           <h4 className="font-bold text-sm text-slate-900 dark:text-white">{opp.title}</h4>
-                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                          <p className="text-xs text-slate-500 dark:text-slate-400">
                             {opp.company} • {opp.type} • {opp.location} ({opp.applicationsCount} applicants)
                           </p>
+                          {isStudent && opp.myApplicationStatus && (
+                            <ApplicationStatusBadges status={opp.myApplicationStatus} />
+                          )}
                         </div>
                         {isStudent ? (
-                          <Link
-                            to={opp.type === 'JOB' ? `/student/jobs/${opp.id}/apply` : `/student/internships/${opp.id}/apply`}
-                            className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:underline shrink-0"
-                          >
-                            <span>Apply</span>
-                            <ArrowRight className="w-3.5 h-3.5" />
-                          </Link>
+                          opp.myApplicationStatus ? (
+                            <AppliedStatusAction status={opp.myApplicationStatus} compact />
+                          ) : (
+                            <Link
+                              to={opp.type === 'JOB' ? `/student/jobs/${opp.id}/apply` : `/student/internships/${opp.id}/apply`}
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:underline shrink-0"
+                            >
+                              <span>Apply</span>
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </Link>
+                          )
                         ) : (
                           <span className="text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-2.5 py-1 rounded-lg shrink-0">
                             {opp.packageOrStipend}

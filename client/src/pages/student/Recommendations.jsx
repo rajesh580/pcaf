@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { skillMatchService } from '../../services/skillMatchService';
 import { studentService } from '../../services/studentService';
 import { internshipService } from '../../services/internshipService';
+import { ApplicationStatusBadges, AppliedStatusAction } from '../../components/ApplicationStatusPills';
 
 export default function Recommendations() {
   const [recommendations, setRecommendations] = useState([]);
@@ -57,6 +58,10 @@ export default function Recommendations() {
                 </div>
               </div>
 
+              {(appliedMap[opp.id] || opp.myApplicationStatus) && (
+                <ApplicationStatusBadges status={appliedMap[opp.id] || opp.myApplicationStatus} />
+              )}
+
               <div className="bg-slate-50 p-3 rounded-lg text-xs space-y-1">
                 <div><strong>Eligibility:</strong> {item.isEligible ? '✓ Fully Eligible' : '⚠ Academic Prerequisite Mismatch'}</div>
                 <div><strong>Strong Skills:</strong> {(item.strongSkills || []).map((s) => s.name).join(', ') || 'Aligned'}</div>
@@ -67,13 +72,8 @@ export default function Recommendations() {
 
               <div className="pt-2 flex justify-between items-center">
                 <span className="text-xs text-slate-500">{opp.type === 'INTERNSHIP' ? (opp.duration || 'Internship') : (opp.employmentType || 'Full-time')} • {opp.stipend || opp.salaryPackage || 'Compensation not listed'}</span>
-                {appliedMap[opp.id] ? (
-                  <Link
-                    to="/student/applications"
-                    className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold px-3.5 py-1.5 rounded-lg"
-                  >
-                    Applied ({appliedMap[opp.id].replaceAll('_', ' ')})
-                  </Link>
+                {(appliedMap[opp.id] || opp.myApplicationStatus) ? (
+                  <AppliedStatusAction status={appliedMap[opp.id] || opp.myApplicationStatus} compact />
                 ) : (
                   <Link
                     to={applyPath}

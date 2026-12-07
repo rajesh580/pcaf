@@ -10,7 +10,6 @@ import {
   MapPin,
   DollarSign,
   Award,
-  CheckCircle2,
   AlertCircle,
   Sparkles,
   X,
@@ -18,6 +17,7 @@ import {
   Calendar,
   GraduationCap
 } from 'lucide-react';
+import { ApplicationStatusBadges, AppliedStatusAction } from '../../components/ApplicationStatusPills';
 
 export default function Jobs() {
   const [jobs, setJobs] = useState([]);
@@ -29,29 +29,41 @@ export default function Jobs() {
   const [search, setSearch] = useState('');
 
   useEffect(() => {
-    studentService.getProfile()
-      .then((res) => setStudent(res.student))
-      .catch(() => {});
+    let active = true;
+    setLoading(true);
+    setLoadError('');
 
-    internshipService.getMyApplications()
-      .then((res) => {
+    Promise.all([
+      jobService.getAllJobs({ search: search || undefined }),
+      internshipService.getMyApplications().catch(() => null),
+      student ? Promise.resolve({ student }) : studentService.getProfile().catch(() => null),
+    ])
+      .then(([jobsRes, appsRes, profRes]) => {
+        if (!active) return;
+        const list = jobsRes.jobs || [];
+        setJobs(list);
+
         const map = {};
-        (res.applications || []).forEach((app) => {
+        list.forEach((j) => {
+          if (j.myApplicationStatus) map[j.id] = j.myApplicationStatus;
+        });
+        (appsRes?.applications || []).forEach((app) => {
           const oppId = app.opportunityId || app.jobId || app.internshipId;
           if (oppId) map[oppId] = app.status;
         });
-        setAppliedMap(map);
-      })
-      .catch(() => {});
-  }, []);
+        setAppliedMap((prev) => ({ ...prev, ...map }));
 
-  useEffect(() => {
-    setLoading(true);
-    setLoadError('');
-    jobService.getAllJobs({ search: search || undefined })
-      .then((res) => setJobs(res.jobs || []))
-      .catch((err) => setLoadError(err.response?.data?.error || 'Could not load job opportunities.'))
-      .finally(() => setLoading(false));
+        if (profRes?.student) setStudent(profRes.student);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setLoadError(err.response?.data?.error || 'Could not load job opportunities.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => { active = false; };
   }, [search]);
 
   const handleEvaluate = async (job) => {
@@ -112,14 +124,14 @@ export default function Jobs() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {jobs.map((job) => {
-            const appliedStatus = appliedMap[job.id];
+            const appliedStatus = appliedMap[job.id] || job.myApplicationStatus;
             return (
               <div
                 key={job.id}
                 className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm hover:shadow-md transition duration-200 flex flex-col justify-between space-y-4"
               >
                 <div className="space-y-3">
-                  <div className="flex justify-between items-start">
+                  <div className="flex justify-between items-start gap-2">
                     <div>
                       <span className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider">
                         <Building2 className="w-3.5 h-3.5" />
@@ -129,11 +141,13 @@ export default function Jobs() {
                         {job.title}
                       </h3>
                     </div>
-                    <span className="inline-flex items-center gap-1 text-xs font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 px-3 py-1 rounded-lg border border-emerald-200 dark:border-emerald-800">
+                    <span className="inline-flex items-center gap-1 text-xs font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 px-3 py-1 rounded-lg border border-emerald-200 dark:border-emerald-800 shrink-0">
                       <DollarSign className="w-3.5 h-3.5" />
                       {job.salaryPackage || 'Industry Standard'}
                     </span>
                   </div>
+
+                  {appliedStatus && <ApplicationStatusBadges status={appliedStatus} />}
 
                   <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-3 leading-relaxed">
                     {job.description || 'Full-time software engineering and technical position.'}
@@ -179,13 +193,7 @@ export default function Jobs() {
                     Check Match Rating
                   </button>
                   {appliedStatus ? (
-                    <Link
-                      to="/student/applications"
-                      className="inline-flex items-center gap-1.5 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs font-bold px-4 py-2 rounded-xl hover:bg-emerald-100 transition"
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>Applied ({appliedStatus.replaceAll('_', ' ')})</span>
-                    </Link>
+                    <AppliedStatusAction status={appliedStatus} />
                   ) : (
                     <Link
                       to={`/student/jobs/${job.id}/apply`}

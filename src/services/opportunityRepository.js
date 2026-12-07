@@ -69,18 +69,50 @@ function mapOpportunity(record) {
     : { ...common, type: 'JOB', salaryPackage: record.salary || '', employmentType: record.employmentType || 'FULL_TIME', experience: record.experience || 'Fresher', departments: record.eligibleDeptCodes, backlogCriteria: { maxActiveBacklogs: record.maxBacklogs } };
 }
 
-async function findOpportunity(id, type) {
-  const record = await prisma.opportunity.findFirst({ where: { id, ...(type ? { type } : {}) }, include: { company: true, requiredSkills: { include: { skill: true } } } });
-  return record ? mapOpportunity(record) : null;
+async function getStudentApplicationStatusMap(userId) {
+  if (!userId) return {};
+  const apps = await prisma.application.findMany({
+    where: { student: { userId } },
+    select: { id: true, opportunityId: true, status: true },
+  });
+  const map = {};
+  for (const app of apps) {
+    map[app.opportunityId] = { applicationId: app.id, status: app.status };
+  }
+  return map;
 }
 
-async function listOpportunities(type, query = {}) {
-  const records = await prisma.opportunity.findMany({
-    where: { type, status: 'ACTIVE', deadline: { gte: new Date() } },
-    include: { company: true, requiredSkills: { include: { skill: true } } },
-    orderBy: { createdAt: 'desc' }
+async function findOpportunity(id, type, viewerUser = null) {
+  const [record, appMap] = await Promise.all([
+    prisma.opportunity.findFirst({ where: { id, ...(type ? { type } : {}) }, include: { company: true, requiredSkills: { include: { skill: true } } } }),
+    viewerUser?.role === 'STUDENT' ? getStudentApplicationStatusMap(viewerUser.id) : Promise.resolve({}),
+  ]);
+  if (!record) return null;
+  const appInfo = appMap[record.id];
+  return {
+    ...mapOpportunity(record),
+    myApplicationId: appInfo?.applicationId || null,
+    myApplicationStatus: appInfo?.status || null,
+  };
+}
+
+async function listOpportunities(type, query = {}, viewerUser = null) {
+  const [records, appMap] = await Promise.all([
+    prisma.opportunity.findMany({
+      where: { type, status: 'ACTIVE', deadline: { gte: new Date() } },
+      include: { company: true, requiredSkills: { include: { skill: true } } },
+      orderBy: { createdAt: 'desc' }
+    }),
+    viewerUser?.role === 'STUDENT' ? getStudentApplicationStatusMap(viewerUser.id) : Promise.resolve({}),
+  ]);
+  let list = records.map((record) => {
+    const appInfo = appMap[record.id];
+    return {
+      ...mapOpportunity(record),
+      myApplicationId: appInfo?.applicationId || null,
+      myApplicationStatus: appInfo?.status || null,
+    };
   });
-  let list = records.map(mapOpportunity);
   const mode = query.mode || query.workMode;
   if (mode) list = list.filter((item) => item.workMode === String(mode).toUpperCase());
   if (query.graduationYear) list = list.filter((item) => item.graduationYear === Number(query.graduationYear));
@@ -151,4 +183,4 @@ async function applyStudentToOpportunity(userId, opportunityId, type, resumeType
   }
 }
 
-module.exports = { createOpportunity, findOpportunity, listOpportunities, mapOpportunity, applyStudentToOpportunity };
+module.exports = { createOpportunity, findOpportunity, listOpportunities, mapOpportunity, applyStudentToOpportunity, getStudentApplicationStatusMap };

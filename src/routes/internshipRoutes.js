@@ -19,14 +19,14 @@ router.post('/', authenticate, checkPermission('OPPORTUNITY_CREATE'), async (req
 
 router.get('/', authenticate, async (req, res) => {
   try {
-    const internships = await listOpportunities('INTERNSHIP', req.query);
+    const internships = await listOpportunities('INTERNSHIP', req.query, req.user);
     res.json({ total: internships.length, internships });
   } catch (error) { res.status(500).json({ error: 'Could not load internships.' }); }
 });
 
 router.get('/:id', authenticate, async (req, res) => {
   try {
-    const internship = await findOpportunity(req.params.id, 'INTERNSHIP');
+    const internship = await findOpportunity(req.params.id, 'INTERNSHIP', req.user);
     if (!internship) return res.status(404).json({ error: 'Internship opportunity not found.' });
     res.json({ internship });
   } catch (error) { res.status(500).json({ error: 'Could not load this internship.' }); }

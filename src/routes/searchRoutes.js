@@ -1,6 +1,7 @@
 const express = require('express');
 const prisma = require('../prisma');
 const { authenticate } = require('../middleware/auth');
+const { getStudentApplicationStatusMap } = require('../services/opportunityRepository');
 
 const router = express.Router();
 
@@ -91,6 +92,10 @@ router.get('/student-search', authenticate, async (req, res) => {
           })
         : opportunities;
 
+      const appMap = req.user.role === 'STUDENT'
+        ? await getStudentApplicationStatusMap(req.user.id)
+        : {};
+
       if (entity === 'ALL' || entity === 'JOBS') {
         results.jobs = matched
           .filter((opp) => opp.type === 'JOB')
@@ -103,6 +108,7 @@ router.get('/student-search', authenticate, async (req, res) => {
             workMode: j.workMode,
             deadline: j.deadline,
             skills: mergeOpportunitySkills(j),
+            myApplicationStatus: appMap[j.id]?.status || null,
           }));
       }
 
@@ -119,6 +125,7 @@ router.get('/student-search', authenticate, async (req, res) => {
             location: i.location || i.workMode,
             deadline: i.deadline,
             skills: mergeOpportunitySkills(i),
+            myApplicationStatus: appMap[i.id]?.status || null,
           }));
       }
     }
@@ -292,6 +299,9 @@ router.get('/college-search', authenticate, async (req, res) => {
           _count: { select: { applications: true } },
         },
       });
+      const oppAppMap = req.user.role === 'STUDENT'
+        ? await getStudentApplicationStatusMap(req.user.id)
+        : {};
       results.opportunities = opportunities.map((o) => ({
         id: o.id,
         title: o.title,
@@ -302,6 +312,7 @@ router.get('/college-search', authenticate, async (req, res) => {
         packageOrStipend: o.type === 'JOB' ? o.salary || 'Negotiable' : o.stipend || 'Stipend',
         status: o.status,
         applicationsCount: o._count?.applications || 0,
+        myApplicationStatus: oppAppMap[o.id]?.status || null,
       }));
     }
 

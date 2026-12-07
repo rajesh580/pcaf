@@ -19,14 +19,14 @@ router.post('/', authenticate, checkPermission('OPPORTUNITY_CREATE'), async (req
 
 router.get('/', authenticate, async (req, res) => {
   try {
-    const jobs = await listOpportunities('JOB', req.query);
+    const jobs = await listOpportunities('JOB', req.query, req.user);
     res.json({ total: jobs.length, jobs });
   } catch (error) { res.status(500).json({ error: 'Could not load jobs.' }); }
 });
 
 router.get('/:id', authenticate, async (req, res) => {
   try {
-    const job = await findOpportunity(req.params.id, 'JOB');
+    const job = await findOpportunity(req.params.id, 'JOB', req.user);
     if (!job) return res.status(404).json({ error: 'Job posting not found.' });
     res.json({ job });
   } catch (error) { res.status(500).json({ error: 'Could not load this job.' }); }

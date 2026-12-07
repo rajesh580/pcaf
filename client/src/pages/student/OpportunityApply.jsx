@@ -5,6 +5,7 @@ import { internshipService } from '../../services/internshipService';
 import { studentService } from '../../services/studentService';
 import api from '../../services/api';
 import ResumeChoice from '../../components/ResumeChoice';
+import { ApplicationStatusBadges } from '../../components/ApplicationStatusPills';
 import { getOpportunityEligibilityIssues } from '../../utils/eligibility';
 import {
   Briefcase,
@@ -280,6 +281,9 @@ export default function OpportunityApply({ type = 'JOB' }) {
           <h2 className="text-xl font-bold text-slate-900 dark:text-white font-display">
             {submitted ? 'Application Submitted!' : 'Already Applied'}
           </h2>
+          <div className="flex justify-center">
+            <ApplicationStatusBadges status={existingApp?.status || 'APPLIED'} />
+          </div>
           <p className="text-xs text-slate-600 dark:text-slate-300 max-w-md mx-auto">
             {feedback || `You have already applied for "${opportunity.title}" at ${opportunity.companyName}. Current status: ${(existingApp?.status || 'APPLIED').replaceAll('_', ' ')}.`}
           </p>

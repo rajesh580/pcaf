@@ -10,11 +10,11 @@ import {
   DollarSign,
   Award,
   Sparkles,
-  CheckCircle2,
   X,
   ArrowRight,
   Filter
 } from 'lucide-react';
+import { ApplicationStatusBadges, AppliedStatusAction } from '../../components/ApplicationStatusPills';
 
 export default function Internships() {
   const [internships, setInternships] = useState([]);
@@ -25,27 +25,36 @@ export default function Internships() {
   const [filterMode, setFilterMode] = useState('');
 
   useEffect(() => {
-    studentService.getProfile()
-      .then((res) => setStudent(res.student))
-      .catch(() => {});
+    let active = true;
+    setLoading(true);
 
-    internshipService.getMyApplications()
-      .then((res) => {
+    Promise.all([
+      internshipService.getAllInternships({ mode: filterMode || undefined }),
+      internshipService.getMyApplications().catch(() => null),
+      student ? Promise.resolve({ student }) : studentService.getProfile().catch(() => null),
+    ])
+      .then(([internRes, appsRes, profRes]) => {
+        if (!active) return;
+        const list = internRes.internships || [];
+        setInternships(list);
+
         const map = {};
-        (res.applications || []).forEach((app) => {
+        list.forEach((opp) => {
+          if (opp.myApplicationStatus) map[opp.id] = opp.myApplicationStatus;
+        });
+        (appsRes?.applications || []).forEach((app) => {
           const oppId = app.opportunityId || app.internshipId;
           if (oppId) map[oppId] = app.status;
         });
-        setAppliedMap(map);
-      })
-      .catch(() => {});
-  }, []);
+        setAppliedMap((prev) => ({ ...prev, ...map }));
 
-  useEffect(() => {
-    setLoading(true);
-    internshipService.getAllInternships({ mode: filterMode || undefined })
-      .then((res) => setInternships(res.internships || []))
-      .finally(() => setLoading(false));
+        if (profRes?.student) setStudent(profRes.student);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => { active = false; };
   }, [filterMode]);
 
   const handleEvaluate = async (internship) => {
@@ -100,14 +109,14 @@ export default function Internships() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {internships.map((opp) => {
-            const appliedStatus = appliedMap[opp.id];
+            const appliedStatus = appliedMap[opp.id] || opp.myApplicationStatus;
             return (
               <div
                 key={opp.id}
                 className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm hover:shadow-md transition duration-200 flex flex-col justify-between space-y-4"
               >
                 <div className="space-y-3">
-                  <div className="flex justify-between items-start">
+                  <div className="flex justify-between items-start gap-2">
                     <div>
                       <span className="inline-flex items-center gap-1 text-xs font-bold text-purple-600 dark:text-purple-400 uppercase tracking-wider">
                         <Building2 className="w-3.5 h-3.5" />
@@ -117,10 +126,12 @@ export default function Internships() {
                         {opp.title}
                       </h3>
                     </div>
-                    <span className="text-xs bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 px-3 py-1 rounded-lg font-semibold border border-purple-200 dark:border-purple-800">
+                    <span className="text-xs bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 px-3 py-1 rounded-lg font-semibold border border-purple-200 dark:border-purple-800 shrink-0">
                       {opp.mode}
                     </span>
                   </div>
+
+                  {appliedStatus && <ApplicationStatusBadges status={appliedStatus} />}
 
                   <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-3 leading-relaxed">
                     {opp.description || 'Hands-on practical internship opportunity.'}
@@ -166,13 +177,7 @@ export default function Internships() {
                     Check Eligibility
                   </button>
                   {appliedStatus ? (
-                    <Link
-                      to="/student/applications"
-                      className="inline-flex items-center gap-1.5 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs font-bold px-4 py-2 rounded-xl hover:bg-emerald-100 transition"
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>Applied ({appliedStatus.replaceAll('_', ' ')})</span>
-                    </Link>
+                    <AppliedStatusAction status={appliedStatus} />
                   ) : (
                     <Link
                       to={`/student/internships/${opp.id}/apply`}
